@@ -120,7 +120,6 @@ pub(crate) fn spawn_sweep<T: Cacheable>(
             let expired_ids = {
                 let snapshot = inner.l1.load_full();
                 snapshot
-                    .entries
                     .iter()
                     .filter(|(_, entry)| entry.is_expired_at(now))
                     .map(|(id, _)| id.clone())

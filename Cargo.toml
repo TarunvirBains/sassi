@@ -39,7 +39,7 @@ postcard = { version = "1", default-features = false, features = ["alloc"] }
 # Cache primitives
 dashmap = "6"
 arc-swap = "1"
-im = "15"
+rpds = "1.2.1"
 fastrand = "2"
 
 # Logging — standard tracing surface

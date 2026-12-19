@@ -509,14 +509,18 @@ impl<T: Cacheable> Punnu<T> {
     /// snapshot until a writer or the background sweep removes it.
     /// Lazy expiry records miss/eviction metrics but emits no event.
     pub fn get(&self, id: &T::Id) -> Option<Arc<T>> {
-        let now = self.inner.executor.now();
         let snapshot = self.inner.l1.load();
         let Some(entry) = snapshot.get(id) else {
             self.metrics_record_miss();
             return None;
         };
 
-        if entry.is_expired_at(now) {
+        // Per-entry TTLs can override the pool default. Only read the
+        // clock for a hit with a deadline.
+        if entry
+            .expires_at
+            .is_some_and(|deadline| deadline <= self.inner.executor.now())
+        {
             self.metrics_record_eviction(EventReason::TtlExpired);
             self.metrics_record_miss();
             return None;
@@ -1264,7 +1268,6 @@ impl<T: Cacheable> Punnu<T> {
         let now = self.inner.executor.now();
         let snapshot = self.inner.l1.load_full();
         snapshot
-            .entries
             .iter()
             .filter(|(_, entry)| !entry.is_expired_at(now))
             .map(|(_, entry)| entry.value.clone())
@@ -1272,12 +1275,11 @@ impl<T: Cacheable> Punnu<T> {
     }
 
     pub(crate) fn contains_unexpired(&self, id: &T::Id) -> bool {
-        let now = self.inner.executor.now();
-        self.inner
-            .l1
-            .load()
-            .get(id)
-            .is_some_and(|entry| !entry.is_expired_at(now))
+        self.inner.l1.load().get(id).is_some_and(|entry| {
+            entry
+                .expires_at
+                .is_none_or(|deadline| deadline > self.inner.executor.now())
+        })
     }
 
     /// Test-only readiness handshake — resolves once the background
@@ -1830,7 +1832,6 @@ impl<T: Cacheable> Punnu<T> {
         }
 
         let expired_ids = state
-            .entries
             .iter()
             .filter(|(_, entry)| entry.is_expired_at(now))
             .map(|(id, _)| id.clone())
@@ -1907,7 +1908,6 @@ impl<T: Cacheable> Punnu<T> {
 
         match sampled {
             Some(id) if Self::is_protected(protected_id, &id) && state.len() > 1 => state
-                .entries
                 .iter()
                 .filter(|(candidate_id, _)| !Self::is_protected(protected_id, candidate_id))
                 .min_by_key(|(_, entry)| entry.access_epoch())
@@ -2060,12 +2060,7 @@ impl<T: Cacheable> Punnu<T> {
         if !matches!(self.inner.config.on_conflict, OnConflict::Reject) {
             return false;
         }
-        let now = self.inner.executor.now();
-        self.inner
-            .l1
-            .load()
-            .get(id)
-            .is_some_and(|entry| !entry.is_expired_at(now))
+        self.contains_unexpired(id)
     }
 
     #[cfg(feature = "serde")]
@@ -2679,7 +2674,6 @@ impl<T: Cacheable> Punnu<T> {
         let snapshot = self.inner.l1.load_full();
 
         let mut entries: Vec<(Arc<T>, Option<Duration>, u64)> = snapshot
-            .entries
             .iter()
             .filter(|(_, entry)| !entry.is_expired_at(now))
             .map(|(_, entry)| {

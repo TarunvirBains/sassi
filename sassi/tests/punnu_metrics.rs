@@ -112,7 +112,7 @@ impl PunnuMetrics for PanickingMetrics {
     fn record_lru_size(&self, _type_name: &'static str, _size: usize) {
         if self
             .lru_size_panics_remaining
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |remaining| {
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |remaining| {
                 remaining.checked_sub(1)
             })
             .is_ok()
