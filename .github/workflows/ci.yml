@@ -61,16 +61,6 @@ jobs:
       - name: Test (no-default + serde + runtime-tokio)
         run: cargo test -p sassi --no-default-features --features "serde,runtime-tokio"
 
-      # Lihaaf is the authoritative compile-fixture gate for sassi.
-      # Pinned to an exact version to keep the snapshot byte format and
-      # CLI surface deterministic across runs; bumping the pin is a
-      # conscious step that travels with any required `--bless`.
-      - name: Install cargo-lihaaf (pinned)
-        run: cargo install lihaaf --version 0.2.0 --locked
-
-      - name: Lihaaf compile-fixture suite (sassi-macros)
-        run: cargo lihaaf --manifest-path sassi-macros/Cargo.toml
-
   wasm-target:
     name: WASM target build and test
     runs-on: ubuntu-latest
@@ -150,6 +140,14 @@ jobs:
 
       - name: cargo check (default features)
         run: cargo check --workspace
+
+      # These snapshots depend on rustc's exact diagnostics. The pinned
+      # Lihaaf release also needs Cargo's pre-1.100 artifact layout.
+      - name: Install cargo-lihaaf (pinned)
+        run: cargo install lihaaf --version 0.2.0 --locked
+
+      - name: Lihaaf compile-fixture suite (sassi-macros)
+        run: cargo lihaaf --manifest-path sassi-macros/Cargo.toml
 
   # Redis-backed integration tests for sassi-cache-redis. Kept as a
   # separate job so the dependency footprint (Redis service container)

@@ -159,7 +159,7 @@ cargo test -p sassi --no-default-features --features watermark-chrono --locked
 REDIS_URL=redis://localhost:6379 cargo test -p sassi-cache-redis --locked
 cargo xtask check-test-surface
 cargo xtask sensitive-info --path .
-cargo lihaaf --manifest-path sassi-macros/Cargo.toml
+cargo +1.95.0 lihaaf --manifest-path sassi-macros/Cargo.toml
 RUSTDOCFLAGS='-D warnings' cargo doc --workspace --all-features --no-deps --locked
 cargo build -p sassi --target wasm32-unknown-unknown --locked
 cargo build -p sassi --target wasm32-unknown-unknown --no-default-features --features runtime-tokio,runtime-wasm --locked
@@ -173,14 +173,16 @@ cargo publish --dry-run -p sassi --locked
 cargo publish --dry-run -p sassi-cache-redis --locked
 ```
 
-The `cargo lihaaf` line runs the compile-fail / compile-pass fixture suite
+The Rust 1.95 job runs the compile-fail and compile-pass fixtures
 under `sassi-macros/tests/lihaaf/`. It replaces the earlier `trybuild`-driven
 fixtures and is now the authoritative gate for proc-macro derive errors,
 `#[sassi::trait_impl]` attribute expansions, and `MonotonicWatermark`
-trait-bound rejections. Install once locally with
-`cargo install lihaaf --version 0.2.0 --locked`; CI installs it
-through the same pin. To re-bless snapshots after an intentional diagnostic
-change, run `cargo lihaaf --manifest-path sassi-macros/Cargo.toml --bless`
+trait-bound rejections. Install the harness with
+`cargo +1.95.0 install lihaaf --version 0.2.0 --locked`. The pinned compiler
+keeps diagnostics reproducible and uses the Cargo artifact layout supported
+by this harness. Stable Rust continues to cover the workspace build, lint
+and test matrix. To re-bless snapshots after an intentional diagnostic
+change, run `cargo +1.95.0 lihaaf --manifest-path sassi-macros/Cargo.toml --bless`
 and review the resulting `.stderr` diff before committing.
 
 For the first publish of a new version, downstream dry-runs cannot resolve until
