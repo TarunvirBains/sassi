@@ -1,14 +1,14 @@
 //! Snapshot L1 state substrate for [`crate::punnu::Punnu`].
 //!
 //! `pool.rs` publishes this state through `ArcSwap`. This module owns
-//! the `entries` / `keys` / `positions` invariants and the small
+//! the `entries` / `keys` invariants and the small
 //! mutation helpers used by coordinated snapshot writers.
 
 #![allow(dead_code)]
 
 use crate::cacheable::Cacheable;
 use crate::time::Instant;
-use im::{HashMap, Vector};
+use rpds::{HashTrieMapSync, VectorSync};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -55,13 +55,12 @@ impl<T> Entry<T> {
 
 /// Immutable-snapshot-friendly L1 state.
 ///
-/// `entries` stores payloads by id, `keys` supports random-access sampling
-/// over the vector, and `positions` maps ids back into `keys` for coherent
-/// swap-remove.
+/// Each map entry stores its slot in the sampling vector. Publishing the
+/// payload and its slot together avoids a second persistent map update
+/// on each write. Slots belong to the snapshot, never to a shared entry.
 pub(crate) struct L1State<T: Cacheable> {
-    pub(crate) entries: HashMap<T::Id, Arc<Entry<T>>>,
-    pub(crate) keys: Vector<T::Id>,
-    pub(crate) positions: HashMap<T::Id, usize>,
+    entries: HashTrieMapSync<T::Id, (Arc<Entry<T>>, usize)>,
+    pub(crate) keys: VectorSync<T::Id>,
 }
 
 impl<T: Cacheable> Clone for L1State<T> {
@@ -69,7 +68,6 @@ impl<T: Cacheable> Clone for L1State<T> {
         Self {
             entries: self.entries.clone(),
             keys: self.keys.clone(),
-            positions: self.positions.clone(),
         }
     }
 }
@@ -78,15 +76,14 @@ impl<T: Cacheable> L1State<T> {
     /// Construct an empty L1 state snapshot.
     pub(crate) fn empty() -> Self {
         Self {
-            entries: HashMap::new(),
-            keys: Vector::new(),
-            positions: HashMap::new(),
+            entries: HashTrieMapSync::new_sync(),
+            keys: VectorSync::new_sync(),
         }
     }
 
     /// Number of cached entries.
     pub(crate) fn len(&self) -> usize {
-        self.entries.len()
+        self.entries.size()
     }
 
     /// Whether the state is empty.
@@ -96,7 +93,12 @@ impl<T: Cacheable> L1State<T> {
 
     /// Return the entry for `id`, if present.
     pub(crate) fn get(&self, id: &T::Id) -> Option<&Arc<Entry<T>>> {
-        self.entries.get(id)
+        self.entries.get(id).map(|(entry, _)| entry)
+    }
+
+    /// Iterate over payloads without exposing the sampling slots.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = (&T::Id, &Arc<Entry<T>>)> {
+        self.entries.iter().map(|(id, (entry, _))| (id, entry))
     }
 
     /// Return whether `id` is present.
@@ -115,81 +117,55 @@ impl<T: Cacheable> L1State<T> {
             "L1State invariant violated: insert key does not match entry payload id"
         );
 
-        if !self.entries.contains_key(&id) {
-            self.positions.insert(id.clone(), self.keys.len());
-            self.keys.push_back(id.clone());
+        if let Some((old, _)) = self.entries.get_mut(&id) {
+            return Some(std::mem::replace(old, entry));
         }
-
-        self.entries.insert(id, entry)
+        let position = self.keys.len();
+        self.keys.push_back_mut(id.clone());
+        self.entries.insert_mut(id, (entry, position));
+        None
     }
 
     /// Remove `id` with swap-remove semantics over `keys`.
     pub(crate) fn remove_entry(&mut self, id: &T::Id) -> Option<Arc<Entry<T>>> {
-        let removed = self.entries.remove(id)?;
-        let position = self
-            .positions
-            .remove(id)
-            .expect("L1State invariant violated: entry missing position");
-        let last_index = self.keys.len() - 1;
-
-        if position == last_index {
-            let _ = self.keys.pop_back();
-            return Some(removed);
+        let (removed, position) = self.entries.get(id)?.clone();
+        debug_assert!(self.keys.get(position) == Some(id));
+        self.entries.remove_mut(id);
+        if position != self.keys.len() - 1 {
+            let moved_id = self
+                .keys
+                .last()
+                .expect("L1State invariant violated: last key missing")
+                .clone();
+            assert!(
+                self.keys.set_mut(position, moved_id.clone()),
+                "L1State invariant violated: missing key slot"
+            );
+            let (_, slot) = self
+                .entries
+                .get_mut(&moved_id)
+                .expect("L1State invariant violated: moved key missing");
+            *slot = position;
         }
-
-        let moved_id = self
-            .keys
-            .get(last_index)
-            .expect("L1State invariant violated: last key missing")
-            .clone();
-        let removed_id = self.keys.set(position, moved_id.clone());
-        debug_assert!(removed_id == *id);
-        let _ = self.keys.pop_back();
-        self.positions.insert(moved_id, position);
-
+        self.keys.drop_last_mut();
         Some(removed)
     }
 
-    /// Assert that `entries`, `keys`, and `positions` describe the same set.
+    /// Assert that every sampling slot points back to its corresponding payload.
     pub(crate) fn assert_invariants(&self) {
         assert!(
-            self.entries.len() == self.keys.len(),
+            self.entries.size() == self.keys.len(),
             "L1State invariant violated: entries and keys lengths differ"
         );
-        assert!(
-            self.entries.len() == self.positions.len(),
-            "L1State invariant violated: entries and positions lengths differ"
-        );
-
         for (index, id) in self.keys.iter().enumerate() {
-            assert!(
-                self.entries.contains_key(id),
-                "L1State invariant violated: key has no entry"
+            let (entry, position) = self
+                .entries
+                .get(id)
+                .expect("L1State invariant violated: sampled key missing");
+            assert_eq!(
+                *position, index,
+                "L1State invariant violated: incorrect key slot"
             );
-            let Some(position) = self.positions.get(id) else {
-                panic!("L1State invariant violated: key has no position");
-            };
-            assert!(
-                *position == index,
-                "L1State invariant violated: position maps to wrong index"
-            );
-            let Some(indexed_id) = self.keys.get(*position) else {
-                panic!("L1State invariant violated: position outside key vector");
-            };
-            assert!(
-                indexed_id == id,
-                "L1State invariant violated: position maps to wrong id"
-            );
-        }
-
-        for (id, _entry) in self.entries.iter() {
-            assert!(
-                self.positions.contains_key(id),
-                "L1State invariant violated: entry has no position"
-            );
-        }
-
-        for (id, entry) in self.entries.iter() {
             let payload_id = entry.value.id();
             assert!(
                 id == &payload_id,
@@ -256,6 +232,33 @@ mod tests {
     }
 
     #[test]
+    fn published_snapshot_survives_replacement_swap_removal_and_growth() {
+        let mut active = L1State::empty();
+        for id in 0..257 {
+            active.insert_entry(id, entry(id));
+        }
+        let original = active.clone();
+        let replaced = active.insert_entry(32, entry(32)).unwrap();
+        let removed = active.remove_entry(&1).unwrap();
+        assert!(active.remove_entry(&1).is_none());
+        active.insert_entry(257, entry(257));
+        original.assert_invariants();
+        active.assert_invariants();
+        assert!(Arc::ptr_eq(original.get(&32).unwrap(), &replaced));
+        assert!(Arc::ptr_eq(original.get(&1).unwrap(), &removed));
+        assert!(Arc::ptr_eq(
+            original.get(&128).unwrap(),
+            active.get(&128).unwrap()
+        ));
+        assert!(!Arc::ptr_eq(active.get(&32).unwrap(), &replaced));
+        assert!(original.get(&257).is_none());
+        assert!(active.get(&1).is_none());
+        assert_eq!(original.keys.get(1), Some(&1));
+        assert_eq!(active.keys.get(1), Some(&256));
+        assert_eq!(active.keys.last(), Some(&257));
+    }
+
+    #[test]
     fn insert_entry_should_replace_without_duplicating_keys() {
         let mut state = L1State::empty();
         let original = entry(7);
@@ -287,8 +290,8 @@ mod tests {
         state.assert_invariants();
         assert!(Arc::ptr_eq(&actual, &removed));
         assert_eq!(state.keys.iter().cloned().collect::<Vec<_>>(), vec![1, 3]);
-        assert_eq!(state.positions.get(&3), Some(&1));
-        assert!(!state.positions.contains_key(&2));
+        assert_eq!(state.entries.get(&3).map(|(_, index)| *index), Some(1));
+        assert!(!state.contains_key(&2));
     }
 
     #[test]

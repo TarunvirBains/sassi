@@ -24,7 +24,7 @@ Direct production deps:
 - `futures`
 - `serde` (via `serde` feature)
 - `postcard` (via `serde` feature)
-- `dashmap`, `arc-swap`, `im`, `fastrand`, `tracing`, `async-trait`,
+- `dashmap`, `arc-swap`, `rpds`, `fastrand`, `tracing`, `async-trait`,
   `thiserror`, `inventory`, `web-time`
 - `sassi-macros` (compile-time only; macro expansion at build time)
 
@@ -49,7 +49,7 @@ Direct production deps:
 - `tokio` (still — for the broadcast channel that backs the event stream;
   works without an executor)
 - `futures`
-- `dashmap`, `arc-swap`, `im`, `fastrand`, `tracing`, `async-trait`,
+- `dashmap`, `arc-swap`, `rpds`, `fastrand`, `tracing`, `async-trait`,
   `thiserror`, `inventory`, `web-time`
 - `sassi-macros`
 
