@@ -1,6 +1,6 @@
 # Release Readiness
 
-Sassi v0.1.0-beta.4 is meant to be usable by capable Rust adopters who are
+Sassi v0.1.0-beta.6 is meant to be usable by capable Rust adopters who are
 willing to work with an early but candidate API surface. The goal is not to
 claim that every future integration is done; it is to make the current
 contracts, tradeoffs, and verification expectations visible before publish.
@@ -74,7 +74,7 @@ In scope for the beta:
 
 ## Out Of Scope For This Beta
 
-These are intentionally not release claims for v0.1.0-beta.4:
+These are intentionally not release claims for v0.1.0-beta.6:
 
 - Full downstream data-layer integration examples.
 - The Bardownski Dioxus/full-stack implementation.
