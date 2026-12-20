@@ -27,14 +27,14 @@ As applications grow, they often hand-roll a layer between the source of truth a
 
 First add the dependencies, then cache typed users by id and query active
 adults. This example is also available as a CI-verified file at
-[`sassi/examples/quick_tour.rs`](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.4/sassi/examples/quick_tour.rs);
+[`sassi/examples/quick_tour.rs`](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.6/sassi/examples/quick_tour.rs);
 the three surfaces (example file, crate-level rustdoc, this README block) mirror
 the same body.
 
 ```toml
 # Cargo.toml
 [dependencies]
-sassi = "0.1.0-beta.4"
+sassi = "0.1.0-beta.6"
 tokio = { version = "1.52", features = ["macros", "rt"] }
 ```
 
@@ -90,7 +90,7 @@ When using an L2 backend (Redis, FileBackend), set
 `#[cacheable(type_name = "stable.name")]` on cached types — the default
 `Cacheable::cache_type_name()` is tied to the Rust type path, so renaming a
 module invalidates the L2 keyspace. See
-[Backends And Runtimes](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.4/docs/backends-and-runtimes.md)
+[Backends And Runtimes](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.6/docs/backends-and-runtimes.md)
 for full L2 keyspace mechanics. Configuration details for TTL durations,
 eviction thresholds, and refresh intervals also live in that document.
 
@@ -126,7 +126,7 @@ eviction thresholds, and refresh intervals also live in that document.
 
 ## Status
 
-Sassi's current public beta is `0.1.0-beta.4`. The core API, Redis companion, Bardownski TUI example, benchmark harness, and adopter docs are in place, with the caution that beta APIs can still move when integration work finds correctness or ergonomics gaps.
+Sassi's current public beta is `0.1.0-beta.6`. The core API, Redis companion, Bardownski TUI example, benchmark harness, and adopter docs are in place, with the caution that beta APIs can still move when integration work finds correctness or ergonomics gaps.
 
 ## Workspace
 
@@ -152,28 +152,28 @@ crates must agree on the `FoundCrate` type identity.
 
 ## Documentation
 
-- [Getting Started](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.4/docs/getting-started.md)
-- [Concepts](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.4/docs/concepts.md)
-- [Query And Refresh Boundaries](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.4/docs/query-refresh-boundaries.md)
-- [Backends And Runtimes](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.4/docs/backends-and-runtimes.md)
-- [Dependency Footprint](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.4/docs/dependency-footprint.md)
+- [Getting Started](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.6/docs/getting-started.md)
+- [Concepts](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.6/docs/concepts.md)
+- [Query And Refresh Boundaries](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.6/docs/query-refresh-boundaries.md)
+- [Backends And Runtimes](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.6/docs/backends-and-runtimes.md)
+- [Dependency Footprint](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.6/docs/dependency-footprint.md)
   — transitive dep graph per feature combination, for adopters auditing
   binary size or supply-chain surface.
-- [Advanced Guide](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.4/docs/advanced-guide.md)
+- [Advanced Guide](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.6/docs/advanced-guide.md)
   — predicate walk surface, scope chaining, `MemQ` terminals, `#[trait_impl]`
   registry, delta refresh handle operations, snapshot/restore modes, and
   custom-backend implementer notes.
-- [Release Readiness](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.4/docs/release-readiness.md)
-- [Bardownski TUI Showcase](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.4/examples/bardownski/README.md)
-- [Benchmarks](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.4/sassi/benches/README.md)
-- [Contributing](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.4/CONTRIBUTING.md)
+- [Release Readiness](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.6/docs/release-readiness.md)
+- [Bardownski TUI Showcase](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.6/examples/bardownski/README.md)
+- [Benchmarks](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.6/sassi/benches/README.md)
+- [Contributing](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.6/CONTRIBUTING.md)
   (pre-commit guidance, the sensitive-info guard, and the public-text
   placeholder conventions)
-- [Changelog](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.4/CHANGELOG.md)
+- [Changelog](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.6/CHANGELOG.md)
 
 ## License
 
 Dual-licensed under
-[MIT](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.4/LICENSE-MIT)
+[MIT](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.6/LICENSE-MIT)
 or
-[Apache-2.0](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.4/LICENSE-APACHE).
+[Apache-2.0](https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.6/LICENSE-APACHE).

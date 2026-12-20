@@ -1,6 +1,20 @@
 # Changelog
 
-## Unreleased
+## [0.1.0-beta.6]
+
+### Changed
+
+- Punnu now stores snapshots in an `rpds` persistent collection. This removes
+  the unmaintained `im`, `bitmaps` and `sized-chunks` dependencies.
+- The workspace lockfile includes security updates to the dependencies used
+  by the library, the Redis companion and the Bardownski example.
+
+### Fixed
+
+- Each sampled-LRU position stays with its entry when a snapshot changes.
+  Eviction continues to sample the correct entries after removals.
+
+## [0.1.0-beta.5]
 
 ### Added
 
