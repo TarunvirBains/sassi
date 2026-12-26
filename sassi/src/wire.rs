@@ -4,10 +4,13 @@
 //! Sassi values cross runtime, process, and storage boundaries inside a
 //! fixed binary header followed by a postcard-encoded body. The header
 //! carries a magic prefix, a little-endian wire major, a kind byte, a
-//! flags byte, and the cached type name from
-//! [`Cacheable::cache_type_name`]. Readers validate the header before
-//! decoding the body so an incompatible payload can never be misread as
-//! the requested type.
+//! flags byte, the cached type name from [`Cacheable::cache_type_name`] and,
+//! for a type that sets [`WireForm::SCHEMA`], a schema fingerprint: `#` and
+//! sixteen hexadecimal digits, counted in the length of the name. Readers
+//! validate the header before decoding the body and reject another wire major,
+//! kind, type name or schema fingerprint. The check goes no further than the
+//! header: a fingerprint covers only what [`WireForm::SCHEMA`] describes, and a
+//! change it does not see can still be read as other values.
 //!
 //! Wire majors are independent of the crate's semver. The current major
 //! is exposed as [`WIRE_FORMAT_MAJOR`].
@@ -20,8 +23,12 @@
 
 use crate::cacheable::Cacheable;
 use crate::error::WireFormatError;
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{Deserializer, Serialize, Serializer, de::DeserializeOwned};
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
+
+mod complete;
+use complete::{Complete, Omitted};
 
 /// Current Sassi binary wire-format major version.
 pub const WIRE_FORMAT_MAJOR: u16 = 1;
@@ -36,6 +43,121 @@ pub(crate) const KIND_PUNNU_ENTRIES_WITH_HINTS: u8 = 0x04;
 /// future kinds cannot be silently misread.
 const FIRST_RESERVED_KIND: u8 = 0x05;
 const HEADER_FIXED_LEN: usize = 14;
+/// Room reserved for a body, so that a small one does not grow the buffer.
+const BODY_CAPACITY: usize = 128;
+
+/// Separates a cached type's name from its schema fingerprint in the header.
+const SCHEMA_SEPARATOR: u8 = b'#';
+/// `#` and sixteen lowercase hexadecimal digits.
+const SCHEMA_TAG_LEN: usize = 17;
+
+/// How a cached type is written to, and read from, the postcard body.
+///
+/// Everything that produces or reads wire bytes requires it: [`to_vec`],
+/// [`from_slice`], the L2 backends and the `Punnu` snapshots. Keeping a type
+/// in L1 does not.
+///
+/// `#[derive(Cacheable)]` implements it for a type that also derives serde's
+/// `Serialize` and `Deserialize`, unless a serde attribute would make the body
+/// unreadable or lose a value. Postcard writes values by position, without
+/// names, so `skip`, `skip_serializing_if`, `flatten` and one-sided
+/// conversions are refused where the type reaches the wire, with an error that
+/// names the field. A nested type that leaves out a named field is an error when
+/// the entry is written. For a hand-written [`Cacheable`], implement it with an empty
+/// body:
+///
+/// ```
+/// use sassi::{Cacheable, wire::{WireForm, from_slice, to_vec}};
+///
+/// #[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+/// struct User { id: u64, name: String }
+///
+/// impl Cacheable for User {
+///     type Id = u64;
+///     type Fields = ();
+///     fn id(&self) -> u64 { self.id }
+///     fn fields() {}
+/// }
+/// impl WireForm for User {}
+///
+/// let user = User { id: 1, name: "Ann".into() };
+/// assert_eq!(from_slice::<User>(&to_vec(&user)?)?, user);
+/// # Ok::<(), sassi::WireFormatError>(())
+/// ```
+///
+/// The provided methods write the type as serde does. Override both together
+/// when the stored form must differ from the serde form, for example because
+/// the serde form serves JSON. The two must be inverses, and the reader sees a
+/// format that does not describe itself, so `deserialize_any` fails.
+pub trait WireForm: Cacheable + Serialize + DeserializeOwned {
+    /// Fingerprint of the stored fields, their order and their types.
+    ///
+    /// When set, the header carries it after the type name and a reader with a
+    /// different one rejects the entry instead of reading its positions as
+    /// other fields. The derive computes it from the names and the declared
+    /// types of the fields. It cannot see a change inside one of those types,
+    /// or of the value of a constant used in a field's type, such as an array
+    /// length: give the cached type a new `type_name` then, and also after a
+    /// change to a type whose impl keeps the provided `None`.
+    const SCHEMA: Option<u64> = None;
+
+    /// Write the body.
+    ///
+    /// # Errors
+    ///
+    /// Returns the serializer's error.
+    fn serialize_wire<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.serialize(serializer)
+    }
+
+    /// Read the body [`serialize_wire`](Self::serialize_wire) wrote.
+    ///
+    /// # Errors
+    ///
+    /// Returns the deserializer's error, or one for bytes that are not a valid
+    /// value.
+    #[inline]
+    fn deserialize_wire<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Self::deserialize(deserializer)
+    }
+}
+
+struct WireOut<'a, T> {
+    payload: &'a T,
+    omitted: &'a Cell<Option<Omitted>>,
+}
+
+impl<T: WireForm> Serialize for WireOut<'_, T> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.payload
+            .serialize_wire(Complete::new(serializer, self.omitted))
+    }
+}
+
+/// The header text for a schema fingerprint.
+const fn schema_tag(schema: u64) -> [u8; SCHEMA_TAG_LEN] {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut tag = [SCHEMA_SEPARATOR; SCHEMA_TAG_LEN];
+    let mut at = 1;
+    while at < SCHEMA_TAG_LEN {
+        tag[at] = HEX[((schema >> (4 * (SCHEMA_TAG_LEN - 1 - at))) & 0xf) as usize];
+        at += 1;
+    }
+    tag
+}
+
+const fn schema_suffix<T: WireForm>() -> Option<[u8; SCHEMA_TAG_LEN]> {
+    match T::SCHEMA {
+        Some(schema) => Some(schema_tag(schema)),
+        None => None,
+    }
+}
+
+fn header_suffix<T: WireForm>() -> &'static [u8] {
+    const { &schema_suffix::<T>() }
+        .as_ref()
+        .map_or(&[], |tag| tag.as_slice())
+}
 
 /// Conservative marker for component types accepted in Sassi's postcard wire.
 ///
@@ -51,7 +173,7 @@ pub trait SassiWire: Serialize + DeserializeOwned + Send + Sync + 'static {}
 /// `WirePortable` keeps the existing Sassi wire bytes unchanged; it only
 /// tightens compile-time admissibility for callers that choose
 /// [`to_vec_portable`] and [`from_slice_portable`].
-pub trait WirePortable: Cacheable + Serialize + DeserializeOwned + Send + Sync + 'static
+pub trait WirePortable: WireForm + Send + Sync + 'static
 where
     <Self as Cacheable>::Id: SassiWire,
 {
@@ -164,25 +286,29 @@ impl WireKind {
     }
 }
 
-pub(crate) fn encode_header<T: Cacheable>(
+pub(crate) fn encode_header<T: WireForm>(
     kind: WireKind,
     out: &mut Vec<u8>,
 ) -> Result<(), WireFormatError> {
     let type_name = T::cache_type_name().as_bytes();
-    let len: u16 = type_name.len().try_into().map_err(|_| {
+    let schema = header_suffix::<T>();
+    let len: u16 = (type_name.len() + schema.len()).try_into().map_err(|_| {
         WireFormatError::MalformedHeader("cache type name exceeds u16 length".into())
     })?;
 
+    out.reserve(HEADER_FIXED_LEN + usize::from(len) + BODY_CAPACITY);
     out.extend_from_slice(MAGIC);
     out.extend_from_slice(&WIRE_FORMAT_MAJOR.to_le_bytes());
     out.push(kind.as_u8());
     out.push(0);
     out.extend_from_slice(&len.to_le_bytes());
     out.extend_from_slice(type_name);
+    out.extend_from_slice(schema);
     Ok(())
 }
 
-pub(crate) fn decode_header<T: Cacheable>(
+#[inline]
+pub(crate) fn decode_header<T: WireForm>(
     bytes: &[u8],
     expected: WireKind,
 ) -> Result<&[u8], WireFormatError> {
@@ -240,25 +366,58 @@ pub(crate) fn decode_header<T: Cacheable>(
             "type name extends past input".into(),
         ));
     }
-    let got = std::str::from_utf8(&bytes[name_start..name_end])
-        .map_err(|err| WireFormatError::MalformedHeader(err.to_string()))?;
-    let expected_name = T::cache_type_name();
-    if got != expected_name {
-        return Err(WireFormatError::TypeNameMismatch {
-            got: got.to_owned(),
-            expected: expected_name,
-        });
+    let got = &bytes[name_start..name_end];
+    let expected = T::cache_type_name();
+    if got.strip_prefix(expected.as_bytes()) != Some(header_suffix::<T>()) {
+        return Err(name_mismatch::<T>(got, expected));
     }
 
     Ok(&bytes[name_end..])
 }
 
-pub(crate) fn decode_postcard_exact<T>(body: &[u8]) -> Result<T, WireFormatError>
-where
-    T: DeserializeOwned,
-{
-    let (value, trailing) =
-        postcard::take_from_bytes(body).map_err(|err| WireFormatError::Codec(err.to_string()))?;
+#[cold]
+fn name_mismatch<T: WireForm>(got: &[u8], expected: &'static str) -> WireFormatError {
+    let got = match std::str::from_utf8(got) {
+        Ok(got) => got,
+        Err(err) => return WireFormatError::MalformedHeader(err.to_string()),
+    };
+    let schema = got.strip_prefix(expected).and_then(|rest| {
+        match rest.strip_prefix(char::from(SCHEMA_SEPARATOR)) {
+            None => rest.is_empty().then_some(None),
+            Some(hex) if hex.len() == SCHEMA_TAG_LEN - 1 => {
+                u64::from_str_radix(hex, 16).ok().map(Some)
+            }
+            Some(_) => None,
+        }
+    });
+    match schema {
+        Some(got) => WireFormatError::SchemaMismatch {
+            type_name: expected,
+            got,
+            expected: T::SCHEMA,
+        },
+        None => WireFormatError::TypeNameMismatch {
+            got: got.to_owned(),
+            expected,
+        },
+    }
+}
+
+/// Read one value from the front of `body`; returns it with the rest.
+#[inline]
+pub(crate) fn take_value<T: WireForm>(body: &[u8]) -> Result<(T, &[u8]), WireFormatError> {
+    // No `Deserialize` wrapper for `postcard::take_from_bytes`, and `#[inline]`
+    // on every step of a read: with several codegen units, as in Cargo's
+    // default release profile, the calls cost more than reading a small row.
+    let mut deserializer = postcard::Deserializer::from_bytes(body);
+    T::deserialize_wire(&mut deserializer)
+        .and_then(|value| Ok((value, deserializer.finalize()?)))
+        .map_err(|err| WireFormatError::Codec(err.to_string()))
+}
+
+#[inline]
+pub(crate) fn decode_value_exact<T: WireForm>(body: &[u8]) -> Result<T, WireFormatError> {
+    let (value, trailing) = take_value(body)?;
     if !trailing.is_empty() {
         return Err(WireFormatError::Codec(
             "trailing bytes after postcard body".into(),
@@ -283,21 +442,36 @@ where
 /// [`WireFormatError::Codec`] if postcard fails to encode the payload.
 pub fn to_vec<T>(payload: &T) -> Result<Vec<u8>, WireFormatError>
 where
-    T: Cacheable + Serialize,
+    T: WireForm,
 {
     let mut out = Vec::new();
     encode_header::<T>(WireKind::Value, &mut out)?;
-    append_postcard(payload, &mut out)?;
+    append_value(payload, &mut out)?;
     Ok(out)
 }
 
-pub(crate) fn append_postcard<T>(payload: &T, out: &mut Vec<u8>) -> Result<(), WireFormatError>
-where
-    T: Serialize + ?Sized,
-{
-    let body =
-        postcard::to_allocvec(payload).map_err(|err| WireFormatError::Codec(err.to_string()))?;
-    out.extend_from_slice(&body);
+/// Append one value's body. On an error `out` is left empty.
+pub(crate) fn append_value<T: WireForm>(
+    payload: &T,
+    out: &mut Vec<u8>,
+) -> Result<(), WireFormatError> {
+    let omitted = Cell::new(None);
+    *out = postcard::to_extend(
+        &WireOut {
+            payload,
+            omitted: &omitted,
+        },
+        std::mem::take(out),
+    )
+    .map_err(|err| {
+        WireFormatError::Codec(match omitted.get() {
+            Some(Omitted { type_name, field }) => format!(
+                "field `{field}` of `{type_name}` was left out, and the wire has no place for a \
+                 missing field; remove its `serde(skip_serializing_if)`"
+            ),
+            None => err.to_string(),
+        })
+    })?;
     Ok(())
 }
 
@@ -323,16 +497,19 @@ where
 ///   non-zero.
 /// - [`WireFormatError::TypeNameMismatch`] when the header names a
 ///   different cached type than `T::cache_type_name()`.
+/// - [`WireFormatError::SchemaMismatch`] when the entry was written by
+///   another version of the type than [`WireForm::SCHEMA`] describes.
 /// - [`WireFormatError::MalformedHeader`] when the header or
 ///   variable type-name segment is truncated or non-UTF-8.
 /// - [`WireFormatError::Codec`] when postcard fails to decode the body
 ///   or trailing bytes are present after the payload.
+#[inline]
 pub fn from_slice<T>(bytes: &[u8]) -> Result<T, WireFormatError>
 where
-    T: Cacheable + DeserializeOwned,
+    T: WireForm,
 {
     let body = decode_header::<T>(bytes, WireKind::Value)?;
-    decode_postcard_exact(body)
+    decode_value_exact(body)
 }
 
 /// Serialize a wire-portable cacheable payload with the existing Sassi wire.
@@ -370,7 +547,7 @@ where
 /// requiring `T: Clone`.
 pub(crate) fn encode_punnu_entries<T>(entries: &[&T]) -> Result<Vec<u8>, WireFormatError>
 where
-    T: Cacheable + Serialize,
+    T: WireForm,
 {
     let mut out = Vec::new();
     encode_header::<T>(WireKind::PunnuEntries, &mut out)?;
@@ -378,7 +555,7 @@ where
         .map_err(|_| WireFormatError::Codec("too many punnu entries".into()))?;
     out.extend_from_slice(&count.to_le_bytes());
     for entry in entries {
-        append_postcard(*entry, &mut out)?;
+        append_value(*entry, &mut out)?;
     }
     Ok(out)
 }
@@ -392,7 +569,7 @@ where
 /// allocating or deserializing every entry.
 pub(crate) fn decode_punnu_entries_len<T>(bytes: &[u8]) -> Result<(usize, &[u8]), WireFormatError>
 where
-    T: Cacheable,
+    T: WireForm,
 {
     let body = decode_header::<T>(bytes, WireKind::PunnuEntries)?;
     if body.len() < 4 {
@@ -423,7 +600,7 @@ pub(crate) fn decode_punnu_entries_body<T>(
     count: usize,
 ) -> Result<Vec<T>, WireFormatError>
 where
-    T: Cacheable + DeserializeOwned,
+    T: WireForm,
 {
     let mut entries: Vec<T> = Vec::new();
     entries.try_reserve_exact(count).map_err(|err| {
@@ -432,8 +609,7 @@ where
         ))
     })?;
     for _ in 0..count {
-        let (entry, rest) = postcard::take_from_bytes(body)
-            .map_err(|err| WireFormatError::Codec(err.to_string()))?;
+        let (entry, rest) = take_value(body)?;
         entries.push(entry);
         body = rest;
     }
@@ -491,7 +667,7 @@ pub(crate) fn peek_kind(bytes: &[u8]) -> Result<u8, WireFormatError> {
 /// internal-state contract owned by [`crate::punnu`] and decoded there.
 pub(crate) fn decode_punnu_entries_with_hints<T>(bytes: &[u8]) -> Result<&[u8], WireFormatError>
 where
-    T: Cacheable,
+    T: WireForm,
 {
     decode_header::<T>(bytes, WireKind::PunnuEntriesWithHints)
 }
@@ -505,7 +681,7 @@ pub(crate) fn encode_punnu_entries_with_hints_header<T>(
     out: &mut Vec<u8>,
 ) -> Result<(), WireFormatError>
 where
-    T: Cacheable,
+    T: WireForm,
 {
     encode_header::<T>(WireKind::PunnuEntriesWithHints, out)
 }

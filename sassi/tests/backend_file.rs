@@ -33,6 +33,8 @@ impl Cacheable for E {
     }
 }
 
+impl sassi::wire::WireForm for E {}
+
 const FILE_ENTRY_KIND: u8 = 0x02;
 
 fn keyspace(namespace: Option<&str>) -> sassi::BackendKeyspace {

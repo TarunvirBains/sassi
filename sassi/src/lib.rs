@@ -16,7 +16,7 @@
 //! `!` operators and evaluate through the same in-memory path on every
 //! supported target.
 //!
-//! Beta release (v0.1.0-beta.6). The core public surface is available now:
+//! Beta release (v0.1.0-beta.7). The core public surface is available now:
 //! [`Cacheable`] identities, pools, in-memory scopes, lazy fetch helpers,
 //! TTL/LRU policy, event streams, atomic delta application, and trait-narrowed
 //! scope filtering via [`PunnuScope::filter_impl`](crate::punnu::PunnuScope::filter_impl).
@@ -27,7 +27,7 @@
 //! (CI-verified by the workspace `cargo clippy --all-targets` gate) and in
 //! the lead `README.md`.
 //!
-//! [example]: https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.6/sassi/examples/quick_tour.rs
+//! [example]: https://github.com/TarunvirBains/sassi/blob/v0.1.0-beta.7/sassi/examples/quick_tour.rs
 //!
 //! ```
 //! use sassi::{Cacheable, MemQ, Punnu};
@@ -128,6 +128,21 @@ pub mod __private {
     pub use serde;
     #[cfg(feature = "serde-json-bridge")]
     pub use serde_json;
+}
+
+/// Emits a derived `WireForm` impl when the `serde` feature is on; the derive
+/// runs in the adopter's crate and cannot see Sassi's features.
+#[cfg(feature = "serde")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __wire_form {
+    ($($impl:tt)*) => { $($impl)* };
+}
+#[cfg(not(feature = "serde"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __wire_form {
+    ($($impl:tt)*) => {};
 }
 
 /// The crate version, surfaced from `CARGO_PKG_VERSION`. Useful for

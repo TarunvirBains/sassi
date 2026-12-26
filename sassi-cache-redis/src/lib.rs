@@ -3,7 +3,9 @@
 use async_trait::async_trait;
 use futures::{StreamExt, stream::BoxStream};
 use redis::AsyncCommands;
-use sassi::{BackendError, BackendInvalidation, BackendKeyspace, CacheBackend, Cacheable};
+use sassi::{
+    BackendError, BackendInvalidation, BackendKeyspace, CacheBackend, Cacheable, wire::WireForm,
+};
 use serde::{Serialize, de::DeserializeOwned};
 use std::cmp;
 use std::marker::PhantomData;
@@ -185,7 +187,7 @@ impl<T> RedisBackend<T> {
 #[async_trait]
 impl<T> CacheBackend<T> for RedisBackend<T>
 where
-    T: Cacheable + Serialize + DeserializeOwned,
+    T: WireForm,
     T::Id: Serialize + DeserializeOwned,
 {
     async fn get(&self, keyspace: &BackendKeyspace, id: &T::Id) -> Result<Option<T>, BackendError> {

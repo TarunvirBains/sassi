@@ -42,6 +42,8 @@ impl Cacheable for E {
     }
 }
 
+impl sassi::wire::WireForm for E {}
+
 impl DeltaSyncCacheable for E {
     type Watermark = i64;
 
@@ -82,6 +84,8 @@ impl Cacheable for F {
     }
 }
 
+impl sassi::wire::WireForm for F {}
+
 impl Cacheable for StableBackendKey {
     type Id = i64;
     type Fields = ();
@@ -96,6 +100,8 @@ impl Cacheable for StableBackendKey {
 
     fn fields() -> Self::Fields {}
 }
+
+impl sassi::wire::WireForm for StableBackendKey {}
 
 #[tokio::test]
 async fn memory_backend_round_trips_and_expires_binary_wire_container() {

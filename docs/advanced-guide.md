@@ -348,7 +348,7 @@ struct InMemoryEcho<T> {
 #[async_trait]
 impl<T> CacheBackend<T> for InMemoryEcho<T>
 where
-    T: sassi::Cacheable + serde::Serialize + serde::de::DeserializeOwned + Send + Sync,
+    T: sassi::wire::WireForm,
     T::Id: serde::Serialize + serde::de::DeserializeOwned + Send + Sync,
 {
     async fn get(

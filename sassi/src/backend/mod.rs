@@ -10,6 +10,7 @@ mod memory;
 
 use crate::Cacheable;
 use crate::error::BackendError;
+use crate::wire::WireForm;
 use async_trait::async_trait;
 use futures::future::BoxFuture;
 use futures::stream::BoxStream;
@@ -66,7 +67,7 @@ pub enum BackendInvalidation<Id> {
 #[async_trait]
 pub trait CacheBackend<T>: Send + Sync
 where
-    T: Cacheable + Serialize + DeserializeOwned,
+    T: WireForm,
     T::Id: Serialize + DeserializeOwned,
 {
     /// Read an entry from the backend.
@@ -128,7 +129,7 @@ struct BackendRuntimeAdapter<B> {
 
 pub(crate) fn erase_backend<T, B>(backend: B) -> Arc<dyn BackendRuntime<T>>
 where
-    T: Cacheable + Serialize + DeserializeOwned,
+    T: WireForm,
     T::Id: Serialize + DeserializeOwned,
     B: CacheBackend<T> + 'static,
 {
@@ -137,7 +138,7 @@ where
 
 impl<T, B> BackendRuntime<T> for BackendRuntimeAdapter<B>
 where
-    T: Cacheable + Serialize + DeserializeOwned,
+    T: WireForm,
     T::Id: Serialize + DeserializeOwned,
     B: CacheBackend<T>,
 {

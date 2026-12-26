@@ -8,6 +8,7 @@ use quote::{format_ident, quote, quote_spanned};
 use syn::{Data, DeriveInput, Field, Fields, spanned::Spanned};
 
 use crate::derive_options::{CacheableDeriveOptions, CacheableFieldsMode};
+use crate::wire_form::wire_refusals;
 
 /// Emit `impl Cacheable for T`:
 ///
@@ -161,6 +162,13 @@ pub fn generate_wire_portable_impl(
     let Some(wire_portable) = &options.wire_portable else {
         return Ok(TokenStream::new());
     };
+
+    if let Some(refusals) = wire_refusals(input).into_iter().reduce(|mut all, next| {
+        all.combine(next);
+        all
+    }) {
+        return Err(refusals);
+    }
 
     let struct_name = &input.ident;
     let named = named_fields(input, struct_name)?;

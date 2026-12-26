@@ -1,0 +1,7 @@
+error: field `label` has `serde(skip_serializing_if)`, and the wire has no place for a missing field; remove the attribute, or cache a separate type
+ --> $DIR/wire_portable_omitted_field.rs:9:13
+  |
+9 |     #[serde(skip_serializing_if = "Option::is_none")]
+  |             ^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 1 previous error

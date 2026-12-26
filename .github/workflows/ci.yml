@@ -114,7 +114,7 @@ jobs:
           cargo install -f wasm-bindgen-cli --version "$version" --locked
 
       - name: Run sassi wasm-bindgen tests
-        run: cargo test -p sassi --target wasm32-unknown-unknown --test punnu_executor_wasm --no-default-features --features "serde,runtime-wasm"
+        run: cargo test -p sassi --target wasm32-unknown-unknown --test punnu_executor_wasm --test wire_samples --no-default-features --features "serde,runtime-wasm"
 
   msrv:
     name: MSRV (Rust 1.95)

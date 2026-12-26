@@ -35,6 +35,8 @@ impl Cacheable for E {
     }
 }
 
+impl sassi::wire::WireForm for E {}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 struct F {
     id: i64,
@@ -61,6 +63,8 @@ impl Cacheable for F {
         }
     }
 }
+
+impl sassi::wire::WireForm for F {}
 
 fn redis_client() -> Option<redis::Client> {
     std::env::var("REDIS_URL")
@@ -352,12 +356,16 @@ async fn redis_invalidation_stream_backs_off_when_subscribe_succeeds_then_stream
 
     let first_gap = times[1].duration_since(times[0]);
     let second_gap = times[2].duration_since(times[1]);
+    // The client sleeps 10 ms and then 20 ms before it subscribes again. A
+    // sleep never ends early, so load cannot take a gap below its delay;
+    // comparing the two gaps with each other would fail when the first one
+    // happens to be slow.
     assert!(
-        first_gap >= Duration::from_millis(5),
+        first_gap >= Duration::from_millis(10),
         "first reconnect gap was too short: {first_gap:?}"
     );
     assert!(
-        second_gap >= first_gap + Duration::from_millis(5),
+        second_gap >= Duration::from_millis(20),
         "reconnect delay should increase after repeated stream endings; \
          first gap {first_gap:?}, second gap {second_gap:?}"
     );
