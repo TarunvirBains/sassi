@@ -12,7 +12,8 @@ use syn::{
 /// `Serialize` and `Deserialize`.
 ///
 /// `SCHEMA` is a fingerprint of the field names, the field types as written and
-/// the conversions named in serde attributes, all in order.
+/// the conversions named in serde attributes, all in order, read through
+/// [`token_text`]. It sees the text of a type and nothing behind it.
 ///
 /// When a serde attribute would make the postcard body unreadable or lose a
 /// value, the impl instead carries a bound that never holds: the type stays
@@ -109,23 +110,78 @@ fn schema(input: &DeriveInput) -> u64 {
 /// `tokens` as text without spaces, for a schema fingerprint.
 ///
 /// The spaces and invisible groups in `TokenStream::to_string` are up to the
-/// compiler, and builds by two compilers must agree.
+/// compiler, and builds by two compilers must agree. A trailing comma that
+/// `cargo fmt` adds to a list it breaks over lines is left out too: before a
+/// closing angle bracket, and before the closing parenthesis of an argument
+/// list or of a tuple of two or more. The comma of `(T,)` stays.
 pub fn token_text(tokens: TokenStream) -> String {
-    tokens
-        .into_iter()
-        .map(|token| {
-            let TokenTree::Group(group) = token else {
-                return token.to_string();
-            };
-            let (open, close) = match group.delimiter() {
-                Delimiter::Parenthesis => ("(", ")"),
-                Delimiter::Bracket => ("[", "]"),
-                Delimiter::Brace => ("{", "}"),
-                Delimiter::None => ("", ""),
-            };
-            format!("{open}{}{close}", token_text(group.stream()))
-        })
-        .collect()
+    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+    let mut text = String::new();
+    for (at, token) in tokens.iter().enumerate() {
+        match token {
+            TokenTree::Group(group) => {
+                let (open, close) = match group.delimiter() {
+                    Delimiter::Parenthesis => ("(", ")"),
+                    Delimiter::Bracket => ("[", "]"),
+                    Delimiter::Brace => ("{", "}"),
+                    Delimiter::None => ("", ""),
+                };
+                let mut inner: Vec<TokenTree> = group.stream().into_iter().collect();
+                if group.delimiter() == Delimiter::Parenthesis
+                    && inner.last().is_some_and(|last| is_punct(last, ','))
+                {
+                    let arguments = at > 0 && takes_arguments(&tokens[at - 1]);
+                    if arguments || top_level_commas(&inner) > 1 {
+                        inner.pop();
+                    }
+                }
+                text.push_str(open);
+                text.push_str(&token_text(inner.into_iter().collect()));
+                text.push_str(close);
+            }
+            _ if is_punct(token, ',')
+                && tokens.get(at + 1).is_some_and(|next| is_punct(next, '>')) => {}
+            _ => text.push_str(&token.to_string()),
+        }
+    }
+    text
+}
+
+fn is_punct(token: &TokenTree, character: char) -> bool {
+    matches!(token, TokenTree::Punct(punct) if punct.as_char() == character)
+}
+
+/// Whether parentheses after `token` hold the arguments of a function type, not
+/// a tuple.
+fn takes_arguments(token: &TokenTree) -> bool {
+    const BEFORE_ARGUMENTS: [&str; 7] = [
+        "fn",
+        "Fn",
+        "FnMut",
+        "FnOnce",
+        "AsyncFn",
+        "AsyncFnMut",
+        "AsyncFnOnce",
+    ];
+    matches!(token, TokenTree::Ident(ident) if BEFORE_ARGUMENTS.iter().any(|name| ident == name))
+}
+
+/// The commas of a list that separate its items, not the parameters of one.
+fn top_level_commas(tokens: &[TokenTree]) -> usize {
+    let mut depth = 0_usize;
+    let mut commas = 0;
+    for (at, token) in tokens.iter().enumerate() {
+        // The `>` of `->` closes nothing.
+        let arrow = at > 0 && is_punct(&tokens[at - 1], '-');
+        if is_punct(token, '<') {
+            depth += 1;
+        } else if is_punct(token, '>') && !arrow {
+            depth = depth.saturating_sub(1);
+        } else if is_punct(token, ',') && depth == 0 {
+            commas += 1;
+        }
+    }
+    commas
 }
 
 /// Every serde attribute on `input` under which postcard, which writes values

@@ -108,6 +108,42 @@ fn token_text_does_not_depend_on_spaces_or_invisible_groups() {
     assert_eq!(text, "Map<(A,Vec<u8>),[u8;4]>");
 }
 
+/// `cargo fmt` adds a comma after the last item of a list it breaks over lines.
+#[test]
+fn token_text_ignores_a_trailing_comma_that_formatting_adds() {
+    let text = |source: &str| token_text(source.parse().unwrap());
+    for (broken, joined) in [
+        ("HashMap<String, Vec<u8,>,>", "HashMap<String, Vec<u8>>"),
+        ("Cow<'a, str,>", "Cow<'a, str>"),
+        ("(u8, u16,)", "(u8, u16)"),
+        ("((u8,), u16,)", "((u8,), u16)"),
+        ("(Map<A, B>, u16,)", "(Map<A, B>, u16)"),
+        ("PhantomData<fn(u8,) -> u16>", "PhantomData<fn(u8) -> u16>"),
+        ("Box<dyn FnMut(u8,) + Send>", "Box<dyn FnMut(u8) + Send>"),
+        ("[(u8, u16,); 4]", "[(u8, u16); 4]"),
+    ] {
+        assert_eq!(text(broken), text(joined), "{broken}");
+    }
+}
+
+/// The comma that makes a tuple of one element is part of the type.
+#[test]
+fn token_text_keeps_the_comma_of_a_tuple_of_one_element() {
+    let text = |source: &str| token_text(source.parse().unwrap());
+    for kept in [
+        "(u8,)",
+        "Vec<(u8,)>",
+        "(Map<A, B>,)",
+        "(fn(u8) -> Map<A, B>,)",
+        "&'a (u8,)",
+        "&mut (u8,)",
+        "*const (u8,)",
+        "fn() -> (u8,)",
+    ] {
+        assert!(text(kept).contains(",)"), "{kept}: {}", text(kept));
+    }
+}
+
 #[test]
 fn the_message_names_the_type_and_every_field() {
     let input: DeriveInput = parse_quote! {
