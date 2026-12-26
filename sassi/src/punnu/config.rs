@@ -157,20 +157,6 @@ pub(crate) fn retry_delay_for_attempt(attempt_number: u8) -> Duration {
     Duration::from_millis((25u64.saturating_mul(1u64 << exponent)).min(1_000))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::retry_delay_for_attempt;
-    use std::time::Duration;
-
-    #[test]
-    fn retry_delay_uses_capped_exponential_backoff() {
-        assert_eq!(retry_delay_for_attempt(1), Duration::ZERO);
-        assert_eq!(retry_delay_for_attempt(2), Duration::from_millis(25));
-        assert_eq!(retry_delay_for_attempt(3), Duration::from_millis(50));
-        assert_eq!(retry_delay_for_attempt(8), Duration::from_millis(1_000));
-    }
-}
-
 /// Behaviour when an L2 backend operation fails.
 ///
 /// Defaults to [`BackendFailureMode::L1Only`] — the most permissive
@@ -301,5 +287,19 @@ pub trait PunnuMetrics: Send + Sync {
 pub(crate) fn record_metric_safely(callback: impl FnOnce()) {
     if catch_unwind(AssertUnwindSafe(callback)).is_err() {
         tracing::warn!("PunnuMetrics callback panicked; ignoring metrics sample");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::retry_delay_for_attempt;
+    use std::time::Duration;
+
+    #[test]
+    fn retry_delay_uses_capped_exponential_backoff() {
+        assert_eq!(retry_delay_for_attempt(1), Duration::ZERO);
+        assert_eq!(retry_delay_for_attempt(2), Duration::from_millis(25));
+        assert_eq!(retry_delay_for_attempt(3), Duration::from_millis(50));
+        assert_eq!(retry_delay_for_attempt(8), Duration::from_millis(1_000));
     }
 }
