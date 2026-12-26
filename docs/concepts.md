@@ -437,7 +437,7 @@ The two modes use distinct binary wire kinds (one for
 `SnapshotMode::EntriesOnly`, another for `SnapshotMode::WithInternalState`);
 `restore_postcard` inspects the kind byte and dispatches automatically. The
 internal-state body carries its own envelope version independent of the wire
-major so internal-state evolution can ship without rejecting entries-only
+major so internal-state evolution can be released without rejecting entries-only
 snapshots.
 
 Even with internal-state mode, the snapshot does not carry refresh-handle

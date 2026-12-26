@@ -261,7 +261,7 @@ async fn a_file_record_with_an_expiry() {
 
     const HEADER: &str = "5341535349005700 0100 02 00 0800 656e7472792e7631 01";
     const BODY: &str = "010007";
-    // The first millisecond of 2100, and one second after 1970.
+    // Early on 1 January 2100 (UTC), and one second after 1970.
     const AHEAD: &str = "00d86f2dbb030000";
     const PASSED: &str = "e803000000000000";
 

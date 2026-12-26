@@ -3,7 +3,7 @@
 //! Sassi's public errors live here so they can compose freely across
 //! modules without cyclic-module headaches. The full set lands across
 //! several tasks (Punnu, single-flight, backend, wire format); this
-//! module grows as those tasks ship.
+//! module grows as those tasks are completed.
 //!
 //! Variants present today:
 //! - [`InsertError`] — surfaced from [`crate::punnu::Punnu::insert`] and friends.

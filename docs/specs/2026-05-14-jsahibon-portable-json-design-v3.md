@@ -181,7 +181,7 @@ Scalar predicate matching:
 - Non-finite operands are rejected at predicate construction.
 - `value::<String>()` and `value::<bool>()` support only `eq`, `neq`, `in_`, and
   `not_in`.
-- No string ordering ships in v1.
+- v1 includes no string ordering.
 - No string/number/bool coercions are implicit. `"30"` is not number `30`;
   `"true"` is not boolean `true`.
 
