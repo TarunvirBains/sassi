@@ -45,6 +45,8 @@ impl Cacheable for E {
     }
 }
 
+impl sassi::wire::WireForm for E {}
+
 /// Distinct cacheable type for cross-type rejection tests.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 struct F {
@@ -71,6 +73,8 @@ impl Cacheable for F {
         }
     }
 }
+
+impl sassi::wire::WireForm for F {}
 
 // =====================================================================
 // EntriesOnly mode

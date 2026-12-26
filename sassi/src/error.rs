@@ -79,6 +79,21 @@ pub enum WireFormatError {
         expected: &'static str,
     },
 
+    /// The entry was written by another version of the cached type.
+    #[error(
+        "wire format schema mismatch for {type_name}: got {}, expected {}",
+        schema_text(*got),
+        schema_text(*expected)
+    )]
+    SchemaMismatch {
+        /// The cached type both versions share.
+        type_name: &'static str,
+        /// Fingerprint found in the wire header, if it carries one.
+        got: Option<u64>,
+        /// Fingerprint of the type being read, if it has one.
+        expected: Option<u64>,
+    },
+
     /// The fixed header or variable type-name segment is malformed.
     #[error("wire header is malformed: {0}")]
     MalformedHeader(String),
@@ -86,6 +101,11 @@ pub enum WireFormatError {
     /// The postcard body failed to encode or decode.
     #[error("wire body codec error: {0}")]
     Codec(String),
+}
+
+#[cfg(feature = "serde")]
+fn schema_text(schema: Option<u64>) -> String {
+    schema.map_or_else(|| "none".to_owned(), |schema| format!("{schema:016x}"))
 }
 
 /// Reasons a [`crate::punnu::Punnu::insert`] (or the L2 write-through

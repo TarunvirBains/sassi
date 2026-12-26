@@ -104,6 +104,8 @@ impl Cacheable for BenchItem {
     }
 }
 
+impl sassi::wire::WireForm for BenchItem {}
+
 impl sassi::DeltaSyncCacheable for BenchItem {
     type Watermark = u64;
 

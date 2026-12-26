@@ -77,6 +77,9 @@ impl Cacheable for Item {
     }
 }
 
+#[cfg(feature = "serde")]
+impl sassi::wire::WireForm for Item {}
+
 /// A small async sleep helper that uses the same gloo-timers primitive
 /// the executor relies on. Tests use this to wait for the executor's
 /// background work without coupling to `tokio::time::sleep` (which

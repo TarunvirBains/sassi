@@ -31,6 +31,8 @@ impl Cacheable for JsonDoc {
     }
 }
 
+impl sassi::wire::WireForm for JsonDoc {}
+
 fn object(entries: impl IntoIterator<Item = (&'static str, JSahibON)>) -> JSahibON {
     JSahibON::Object(JObject::from_entries(
         entries

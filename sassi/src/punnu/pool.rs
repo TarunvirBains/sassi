@@ -46,6 +46,8 @@ use crate::punnu::ttl::spawn_sweep;
 use crate::punnu::write::PreparedWrite;
 use crate::time::Instant;
 use crate::watermark::DeltaSyncCacheable;
+#[cfg(feature = "serde")]
+use crate::wire::WireForm;
 use arc_swap::ArcSwap;
 #[cfg(feature = "serde")]
 use futures::{FutureExt, StreamExt};
@@ -437,7 +439,7 @@ impl<T: Cacheable> Punnu<T> {
     #[cfg(feature = "serde")]
     pub async fn insert_serialized(&self, bytes: &[u8]) -> Result<Arc<T>, InsertError>
     where
-        T: DeserializeOwned,
+        T: WireForm,
     {
         let value = crate::wire::from_slice(bytes)?;
         self.insert(value).await
@@ -2377,7 +2379,7 @@ impl<T: Cacheable> Punnu<T> {
     #[cfg(feature = "serde")]
     pub fn export_entries_postcard(&self) -> Result<Vec<u8>, WireFormatError>
     where
-        T: Serialize,
+        T: WireForm,
     {
         let mut entries = self.snapshot_unexpired();
         entries.sort_by_key(|entry| entry.id());
@@ -2428,7 +2430,7 @@ impl<T: Cacheable> Punnu<T> {
         bytes: &[u8],
     ) -> Result<PunnuRestoreStats, PunnuSnapshotError>
     where
-        T: DeserializeOwned,
+        T: WireForm,
     {
         let (entry_count, body) = crate::wire::decode_punnu_entries_len::<T>(bytes)?;
         if entry_count > self.inner.config.lru_size {
@@ -2592,7 +2594,7 @@ impl<T: Cacheable> Punnu<T> {
     #[cfg(feature = "serde")]
     pub fn snapshot_postcard(&self, mode: SnapshotMode) -> Result<Vec<u8>, WireFormatError>
     where
-        T: Serialize,
+        T: WireForm,
     {
         match mode {
             SnapshotMode::EntriesOnly => self.export_entries_postcard(),
@@ -2630,7 +2632,7 @@ impl<T: Cacheable> Punnu<T> {
     #[cfg(feature = "serde")]
     pub fn restore_postcard(&self, bytes: &[u8]) -> Result<PunnuRestoreStats, PunnuSnapshotError>
     where
-        T: DeserializeOwned,
+        T: WireForm,
     {
         match crate::wire::peek_kind(bytes)? {
             crate::wire::KIND_PUNNU_ENTRIES => self.restore_entries_postcard(bytes),
@@ -2668,7 +2670,7 @@ impl<T: Cacheable> Punnu<T> {
     #[cfg(feature = "serde")]
     fn export_entries_with_hints(&self) -> Result<Vec<u8>, WireFormatError>
     where
-        T: Serialize,
+        T: WireForm,
     {
         let now = self.inner.executor.now();
         let snapshot = self.inner.l1.load_full();
@@ -2721,7 +2723,7 @@ impl<T: Cacheable> Punnu<T> {
             .map_err(|_| WireFormatError::Codec("too many punnu entries".into()))?;
         out.extend_from_slice(&count.to_le_bytes());
         for ((value, remaining, _epoch), rank) in entries.iter().zip(ranks.iter()) {
-            crate::wire::append_postcard(value.as_ref(), &mut out)?;
+            crate::wire::append_value(value.as_ref(), &mut out)?;
             match remaining {
                 Some(duration) => {
                     out.push(REMAINING_TTL_TAG_MILLIS);
@@ -2761,7 +2763,7 @@ impl<T: Cacheable> Punnu<T> {
         bytes: &[u8],
     ) -> Result<PunnuRestoreStats, PunnuSnapshotError>
     where
-        T: DeserializeOwned,
+        T: WireForm,
     {
         let body = crate::wire::decode_punnu_entries_with_hints::<T>(bytes)?;
         if body.len() < 6 {
@@ -2801,8 +2803,7 @@ impl<T: Cacheable> Punnu<T> {
             )))
         })?;
         for _ in 0..entry_count {
-            let (value, rest) = postcard::take_from_bytes::<T>(tail)
-                .map_err(|err| WireFormatError::Codec(err.to_string()))?;
+            let (value, rest) = crate::wire::take_value::<T>(tail)?;
             tail = rest;
             if tail.len() < HINT_METADATA_LEN {
                 return Err(PunnuSnapshotError::WireFormat(WireFormatError::Codec(
@@ -3322,7 +3323,7 @@ impl<T: Cacheable> PunnuBuilder<T> {
     #[cfg(feature = "serde")]
     pub fn backend<B>(mut self, backend: B) -> Self
     where
-        T: Serialize + DeserializeOwned,
+        T: WireForm,
         T::Id: Serialize + DeserializeOwned,
         B: CacheBackend<T> + 'static,
     {
@@ -3698,6 +3699,9 @@ mod commit_order_tests {
             }
         }
     }
+
+    #[cfg(feature = "serde")]
+    impl crate::wire::WireForm for EventOrderItem {}
 
     struct Gate {
         state: StdMutex<GateState>,
@@ -4163,6 +4167,9 @@ mod access_clock_tests {
             }
         }
     }
+
+    #[cfg(feature = "serde")]
+    impl crate::wire::WireForm for Item {}
 
     /// At the saturation ceiling, every subsequent epoch read returns
     /// `u64::MAX`. The clock never wraps back to `0`, so a "fresh"

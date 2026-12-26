@@ -130,6 +130,21 @@ pub mod __private {
     pub use serde_json;
 }
 
+/// Emits a derived `WireForm` impl when the `serde` feature is on; the derive
+/// runs in the adopter's crate and cannot see Sassi's features.
+#[cfg(feature = "serde")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __wire_form {
+    ($($impl:tt)*) => { $($impl)* };
+}
+#[cfg(not(feature = "serde"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __wire_form {
+    ($($impl:tt)*) => {};
+}
+
 /// The crate version, surfaced from `CARGO_PKG_VERSION`. Useful for
 /// runtime diagnostics. Sassi's binary wire container uses its own
 /// `wire::WIRE_FORMAT_MAJOR`, not the crate semver version.

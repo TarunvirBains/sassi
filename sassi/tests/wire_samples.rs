@@ -19,6 +19,7 @@ macro_rules! entry_v1 {
             }
             fn fields() {}
         }
+        impl wire::WireForm for $entry {}
     };
 }
 
@@ -47,7 +48,7 @@ fn unhex(sample: &str) -> Vec<u8> {
 
 fn check<T>(value: T, sample: &str)
 where
-    T: Cacheable + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + PartialEq,
+    T: wire::WireForm + std::fmt::Debug + PartialEq,
 {
     assert_eq!(hex(&wire::to_vec(&value).unwrap()), sample.replace(' ', ""));
     assert_eq!(wire::from_slice::<T>(&unhex(sample)).unwrap(), value);
@@ -85,6 +86,29 @@ fn positional_values_with_the_option_last() {
     check(Last { id, label }, &format!("{header} 010103546167"));
 }
 
+/// The derive adds a fingerprint of the fields to the name. Another way to
+/// compute it would reject every entry already stored.
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+fn a_derived_type() {
+    #[derive(Cacheable, Serialize, Deserialize, Debug, PartialEq)]
+    #[cacheable(type_name = "entry.v1", wire_portable)]
+    struct Derived {
+        id: u64,
+        label: Option<String>,
+        following: u8,
+    }
+    let entry = Derived {
+        id: 1,
+        label: None,
+        following: 7,
+    };
+    check(entry, DERIVED);
+}
+
+const DERIVED: &str =
+    "5341535349005700 0100 01 00 1900 656e7472792e7631 2366333236366633386466363437666631 010007";
+
 #[cfg(all(not(target_arch = "wasm32"), feature = "runtime-tokio"))]
 #[tokio::test]
 async fn snapshots() {
@@ -96,12 +120,7 @@ async fn snapshots() {
 
     async fn check<T>(value: T, mode: SnapshotMode, sample: &str)
     where
-        T: Cacheable
-            + Serialize
-            + serde::de::DeserializeOwned
-            + std::fmt::Debug
-            + PartialEq
-            + Clone,
+        T: wire::WireForm + std::fmt::Debug + PartialEq + Clone,
     {
         let source = Punnu::<T>::builder().build();
         source.insert(value.clone()).await.unwrap();
@@ -144,7 +163,7 @@ async fn file_records() {
 
     async fn check<T>(value: T, sample: &str)
     where
-        T: Cacheable + Serialize + serde::de::DeserializeOwned + std::fmt::Debug + PartialEq,
+        T: wire::WireForm + std::fmt::Debug + PartialEq,
         T::Id: Serialize + serde::de::DeserializeOwned,
     {
         let dir = tempfile::tempdir().unwrap();

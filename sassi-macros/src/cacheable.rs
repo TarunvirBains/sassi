@@ -41,6 +41,8 @@ pub fn derive_cacheable(input: TokenStream) -> TokenStream {
             Err(e) => return e.to_compile_error().into(),
         };
 
+    let wire_form_impl = sassi_codegen::generate_wire_form_impl(&parsed, &sassi_path);
+
     let wire_portable_impl =
         match sassi_codegen::generate_wire_portable_impl(&parsed, &options, &sassi_path) {
             Ok(ts) => ts,
@@ -51,6 +53,7 @@ pub fn derive_cacheable(input: TokenStream) -> TokenStream {
         #fields_struct
         #cacheable_impl
         #delta_sync_impl
+        #wire_form_impl
         #wire_portable_impl
     };
     combined.into()

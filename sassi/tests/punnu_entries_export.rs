@@ -48,6 +48,8 @@ impl Cacheable for E {
     }
 }
 
+impl sassi::wire::WireForm for E {}
+
 /// Distinct cacheable type used to provoke type-name mismatches.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 struct F {
@@ -74,6 +76,8 @@ impl Cacheable for F {
         }
     }
 }
+
+impl sassi::wire::WireForm for F {}
 
 /// Cacheable type that intentionally does not implement `Clone`.
 /// Used to assert that exporting from `Punnu<T>` does not require
@@ -104,6 +108,8 @@ impl Cacheable for NoCloneE {
         }
     }
 }
+
+impl sassi::wire::WireForm for NoCloneE {}
 
 #[tokio::test]
 async fn export_entries_postcard_round_trips_unexpired_entries() {

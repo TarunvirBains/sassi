@@ -1,8 +1,13 @@
 //! Portable JSON values for Sassi cache and wire boundaries.
 
 use std::cmp::Ordering;
+use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 
 use thiserror::Error;
+
+#[cfg(feature = "serde")]
+mod serde_impl;
 
 /// Errors produced while constructing or converting [`JSahibON`] values.
 #[derive(Debug, Error)]
@@ -101,11 +106,22 @@ impl JObject {
     where
         I: IntoIterator<Item = (String, JSahibON)>,
     {
-        let mut object = Self::new();
-        for (key, value) in entries {
-            object.insert(key, value);
+        let mut entries: Vec<(String, JSahibON)> = entries.into_iter().collect();
+        if has_repeated_key(&entries) {
+            let mut places: HashMap<String, usize> = HashMap::new();
+            let mut unique: Vec<(String, JSahibON)> = Vec::new();
+            for (key, value) in entries {
+                match places.entry(key) {
+                    Entry::Occupied(place) => unique[*place.get()].1 = value,
+                    Entry::Vacant(place) => {
+                        unique.push((place.key().clone(), value));
+                        place.insert(unique.len() - 1);
+                    }
+                }
+            }
+            entries = unique;
         }
-        object
+        Self { entries }
     }
 
     /// Insert or replace a key/value pair.
@@ -146,6 +162,19 @@ impl JObject {
     }
 }
 
+/// Compares every pair of keys in a small object and hashes them in a larger
+/// one, so that the time stays linear.
+fn has_repeated_key(entries: &[(String, JSahibON)]) -> bool {
+    if entries.len() <= 8 {
+        return entries
+            .iter()
+            .enumerate()
+            .any(|(at, (key, _))| entries[..at].iter().any(|(earlier, _)| earlier == key));
+    }
+    let mut seen = HashSet::with_capacity(entries.len());
+    !entries.iter().all(|(key, _)| seen.insert(key.as_str()))
+}
+
 impl Default for JObject {
     fn default() -> Self {
         Self::new()
@@ -180,33 +209,14 @@ impl PartialEq for JObject {
     }
 }
 
-#[cfg(feature = "serde")]
-impl serde::Serialize for JObject {
-    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
-    where
-        S: serde::Serializer,
-    {
-        self.entries.serialize(serializer)
-    }
-}
-
-#[cfg(feature = "serde")]
-impl<'de> serde::Deserialize<'de> for JObject {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        let entries = Vec::<(String, JSahibON)>::deserialize(deserializer)?;
-        Ok(Self::from_entries(entries))
-    }
-}
-
 /// Sassi-owned portable JSON value.
 ///
-/// Do not reorder variants without a Sassi wire-major bump: derived serde
-/// encodes enum variants by declaration order in postcard bytes.
+/// With the `serde` feature it can be written and read down to
+/// [`MAX_DEPTH`](Self::MAX_DEPTH) nested arrays and objects.
+///
+/// Do not reorder variants without a Sassi wire-major bump: postcard bytes
+/// identify a variant by its position.
 #[derive(Clone, Debug)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum JSahibON {
     /// JSON null.
     Null,
@@ -227,6 +237,16 @@ pub enum JSahibON {
 }
 
 impl JSahibON {
+    /// How many arrays and objects may be nested in a value that is serialized
+    /// or deserialized. Deeper values are an error on both sides, so that input
+    /// from a cache or a file cannot exhaust the stack.
+    ///
+    /// This limit holds for Sassi's wire format. JSON text of a `JSahibON` value
+    /// nests two levels for each array and three for each object, and
+    /// `serde_json` stops at its own limit: by default it reads 63 nested arrays
+    /// or 42 nested objects.
+    pub const MAX_DEPTH: usize = 128;
+
     /// Construct a finite floating-point JSON value.
     pub fn try_f64(value: f64) -> Result<Self, JSahibONError> {
         JFiniteF64::try_new(value).map(Self::F64)

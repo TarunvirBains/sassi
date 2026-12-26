@@ -30,6 +30,8 @@ impl Cacheable for E {
     }
 }
 
+impl sassi::wire::WireForm for E {}
+
 const MAGIC: &[u8; 8] = b"SASSI\0W\0";
 const KIND_VALUE: u8 = 0x01;
 

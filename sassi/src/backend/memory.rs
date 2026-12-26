@@ -6,7 +6,7 @@ use crate::backend::{
 use crate::cacheable::Cacheable;
 use crate::error::BackendError;
 use crate::time::Instant;
-use crate::wire;
+use crate::wire::{self, WireForm};
 use async_trait::async_trait;
 use dashmap::DashMap;
 use serde::{Serialize, de::DeserializeOwned};
@@ -45,7 +45,7 @@ impl MemoryBackend {
 #[async_trait]
 impl<T> CacheBackend<T> for MemoryBackend
 where
-    T: Cacheable + Serialize + DeserializeOwned,
+    T: WireForm,
     T::Id: Serialize + DeserializeOwned,
 {
     async fn get(&self, keyspace: &BackendKeyspace, id: &T::Id) -> Result<Option<T>, BackendError> {

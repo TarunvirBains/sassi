@@ -35,6 +35,8 @@ impl Cacheable for E {
     }
 }
 
+impl sassi::wire::WireForm for E {}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 struct F {
     id: i64,
@@ -61,6 +63,8 @@ impl Cacheable for F {
         }
     }
 }
+
+impl sassi::wire::WireForm for F {}
 
 fn redis_client() -> Option<redis::Client> {
     std::env::var("REDIS_URL")

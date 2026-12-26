@@ -9,7 +9,7 @@
 use crate::backend::{BackendKeyspace, CacheBackend, encode_hex, keyspace_storage_key};
 use crate::cacheable::Cacheable;
 use crate::error::BackendError;
-use crate::wire;
+use crate::wire::{self, WireForm};
 use async_trait::async_trait;
 use serde::{Serialize, de::DeserializeOwned};
 use std::path::{Path, PathBuf};
@@ -76,7 +76,7 @@ impl FileBackend {
 #[async_trait]
 impl<T> CacheBackend<T> for FileBackend
 where
-    T: Cacheable + Serialize + DeserializeOwned,
+    T: WireForm,
     T::Id: Serialize + DeserializeOwned,
 {
     async fn get(&self, keyspace: &BackendKeyspace, id: &T::Id) -> Result<Option<T>, BackendError> {
@@ -134,7 +134,7 @@ where
     }
 }
 
-fn file_wire_to_vec<T: Cacheable + Serialize>(
+fn file_wire_to_vec<T: WireForm>(
     payload: &T,
     expires_at_ms: Option<u64>,
 ) -> Result<Vec<u8>, BackendError> {
@@ -150,13 +150,11 @@ fn file_wire_to_vec<T: Cacheable + Serialize>(
             out.extend_from_slice(&0_u64.to_le_bytes());
         }
     }
-    let body = postcard::to_allocvec(payload)
-        .map_err(|err| BackendError::Serialization(err.to_string()))?;
-    out.extend_from_slice(&body);
+    wire::append_value(payload, &mut out)?;
     Ok(out)
 }
 
-fn file_wire_from_slice<T: Cacheable + DeserializeOwned>(
+fn file_wire_from_slice<T: WireForm>(
     bytes: &[u8],
 ) -> Result<(Option<u64>, Option<T>), BackendError> {
     let body = wire::decode_header::<T>(bytes, wire::WireKind::FileEntry)?;
@@ -181,7 +179,7 @@ fn file_wire_from_slice<T: Cacheable + DeserializeOwned>(
         return Ok((expiry, None));
     }
     let payload =
-        wire::decode_postcard_exact(&body[FILE_EXPIRY_PREFIX_LEN..]).map_err(BackendError::from)?;
+        wire::decode_value_exact(&body[FILE_EXPIRY_PREFIX_LEN..]).map_err(BackendError::from)?;
     Ok((expiry, Some(payload)))
 }
 
