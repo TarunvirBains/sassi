@@ -174,28 +174,18 @@ async fn file_records() {
         };
         let id = value.id();
         backend.put(&keyspace, &id, &value, None).await.unwrap();
-        let file = record_in(dir.path());
+        // Namespace, type name and Postcard id, the last two in hexadecimal.
+        let file = dir
+            .path()
+            .join("ns_none")
+            .join(format!("ty_{}", hex(T::cache_type_name().as_bytes())))
+            .join(format!(
+                "id_{}.sassi",
+                hex(&postcard::to_allocvec(&id).unwrap())
+            ));
         assert_eq!(hex(&std::fs::read(&file).unwrap()), sample.replace(' ', ""));
         std::fs::write(&file, unhex(sample)).unwrap();
         assert_eq!(backend.get(&keyspace, &id).await.unwrap(), Some(value));
-    }
-
-    /// The only `.sassi` file below `dir`.
-    fn record_in(dir: &std::path::Path) -> std::path::PathBuf {
-        let mut dirs = vec![dir.to_path_buf()];
-        let mut found = Vec::new();
-        while let Some(dir) = dirs.pop() {
-            for entry in std::fs::read_dir(dir).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    dirs.push(path);
-                } else if path.extension().is_some_and(|ext| ext == "sassi") {
-                    found.push(path);
-                }
-            }
-        }
-        assert_eq!(found.len(), 1, "{found:?}");
-        found.remove(0)
     }
 
     let positional = Positional {
