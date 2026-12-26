@@ -20,12 +20,12 @@ note: required for `SkippedOnWire` to implement `WireForm`
      |        ^^^^^^^^^^^^^
      = help: consider manually implementing `WireForm` to avoid undesired bounds
 note: required by a bound in `PunnuBuilder::<T>::backend`
-    --> sassi/src/punnu/pool.rs:3326:12
+    --> sassi/src/punnu/pool.rs:3335:12
      |
-3324 |     pub fn backend<B>(mut self, backend: B) -> Self
+3333 |     pub fn backend<B>(mut self, backend: B) -> Self
      |            ------- required by a bound in this associated function
-3325 |     where
-3326 |         T: WireForm,
+3334 |     where
+3335 |         T: WireForm,
      |            ^^^^^^^^ required by this bound in `PunnuBuilder::<T>::backend`
      = note: this error originates in the derive macro `Cacheable` (in Nightly builds, run with -Z macro-backtrace for more info)
 
@@ -54,12 +54,12 @@ note: required for `SkippedOnWire` to implement `WireForm`
      = help: consider manually implementing `WireForm` to avoid undesired bounds
      = note: required for `MemoryBackend` to implement `CacheBackend<SkippedOnWire>`
 note: required by a bound in `PunnuBuilder::<T>::backend`
-    --> sassi/src/punnu/pool.rs:3328:12
+    --> sassi/src/punnu/pool.rs:3337:12
      |
-3324 |     pub fn backend<B>(mut self, backend: B) -> Self
+3333 |     pub fn backend<B>(mut self, backend: B) -> Self
      |            ------- required by a bound in this associated function
 ...
-3328 |         B: CacheBackend<T> + 'static,
+3337 |         B: CacheBackend<T> + 'static,
      |            ^^^^^^^^^^^^^^^ required by this bound in `PunnuBuilder::<T>::backend`
      = note: this error originates in the derive macro `Cacheable` (in Nightly builds, run with -Z macro-backtrace for more info)
 

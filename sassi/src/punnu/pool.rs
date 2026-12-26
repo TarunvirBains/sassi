@@ -474,10 +474,10 @@ impl<T: Cacheable> Punnu<T> {
             }
 
             let inserted = self.insert_arc_l1(arc.clone(), ttl).await?;
-            let backend_write_succeeded = self
+            let backend_is_current = self
                 .write_backend_after_l1(backend.as_ref(), &keyspace, &id, arc.as_ref(), ttl)
                 .await;
-            if backend_write_succeeded {
+            if backend_is_current {
                 self.clear_backend_read_suppression(&id);
             }
             return Ok(inserted);
@@ -2209,6 +2209,8 @@ impl<T: Cacheable> Punnu<T> {
         Ok(None)
     }
 
+    /// Write `value` to the backend, or remove the entry it replaces when it
+    /// has no stored form. Returns whether the backend is free of older values.
     #[cfg(feature = "serde")]
     async fn write_backend_after_l1(
         &self,
@@ -2227,14 +2229,21 @@ impl<T: Cacheable> Punnu<T> {
             BackendFailureMode::Error => return false,
         };
 
-        match result {
-            Ok(()) => true,
-            Err(err) => {
-                self.log_backend_error(&err);
-                self.metrics_record_backend_error(&err);
-                false
-            }
+        let Err(err) = result else {
+            return true;
+        };
+        self.log_backend_error(&err);
+        self.metrics_record_backend_error(&err);
+        if !matches!(
+            err,
+            BackendError::WireFormat(_) | BackendError::Serialization(_)
+        ) {
+            return false;
         }
+        // No later write of this value can succeed, so the entry it replaces
+        // would be read as current until it expires.
+        self.suppress_backend_read(id);
+        self.invalidate_backend_after_l1(id).await
     }
 
     #[cfg(feature = "serde")]

@@ -187,6 +187,9 @@ pub enum BackendFailureMode {
     /// Log the backend error, fall back to L1-only. Insert / get /
     /// invalidate succeed against L1 even if the backend is
     /// unreachable. The recommended default.
+    ///
+    /// When `insert` cannot encode the new value, the entry it replaces is
+    /// removed from the backend, here and under [`Retry`](Self::Retry).
     L1Only,
 
     /// Propagate the backend error to the caller.
