@@ -22,12 +22,12 @@ note: required for `OmittedOnWire` to implement `WireForm`
     |        ^^^^^^^^^^^^^
     = help: consider manually implementing `WireForm` to avoid undesired bounds
 note: required by a bound in `to_vec`
-   --> sassi/src/wire.rs:442:8
+   --> sassi/src/wire.rs:445:8
     |
-440 | pub fn to_vec<T>(payload: &T) -> Result<Vec<u8>, WireFormatError>
+443 | pub fn to_vec<T>(payload: &T) -> Result<Vec<u8>, WireFormatError>
     |        ------ required by a bound in this function
-441 | where
-442 |     T: WireForm,
+444 | where
+445 |     T: WireForm,
     |        ^^^^^^^^ required by this bound in `to_vec`
     = note: this error originates in the derive macro `Cacheable` (in Nightly builds, run with -Z macro-backtrace for more info)
 

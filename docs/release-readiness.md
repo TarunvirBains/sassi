@@ -84,9 +84,9 @@ These are intentionally not release claims for v0.1.0-beta.7:
 - A proof that arbitrary serde implementations are portable. `SassiWire`
   absence rejects known bad shapes, but manual marker impls can lie and the
   derive cannot inspect foreign serde bodies for `deserialize_any`.
-- Backend or snapshot ratcheting to require `WirePortable`. Existing backend,
-  insert-serialized, export/restore, and snapshot APIs remain on their current
-  loose serde bounds.
+- Backend or snapshot ratcheting to require `WirePortable`. Backend,
+  insert-serialized, export/restore, and snapshot APIs require `WireForm`, not
+  the portability marker.
 - Refresh-handle state preservation across snapshot boundaries.
   `Punnu::snapshot_postcard` (both modes) does not serialize active refresh
   handles, subscription watermarks/recovery sets, single-flight work, event

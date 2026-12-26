@@ -117,9 +117,11 @@ and the declared types of the fields, and from the conversions named in `into`,
 `from`, `try_from`, `with`, `serialize_with` and `deserialize_with`.
 
 - Every process that shares entries must declare the type alike: `Option<T>` and
-  `std::option::Option<T>` give different fingerprints.
+  `std::option::Option<T>` give different fingerprints. Spacing and the trailing
+  commas that `cargo fmt` adds do not count.
 - The derive cannot see a change inside a field's type, a type alias or a
-  conversion. Give the cached type a new `type_name` then.
+  conversion, or of the value of a constant used in a field's type, such as an
+  array length in `[u8; LEN]`. Give the cached type a new `type_name` then.
 - A hand-written `WireForm` has no fingerprint unless you set `SCHEMA`. Without one,
   give the type a new `type_name` when its fields change.
 

@@ -7,8 +7,10 @@
 //! flags byte, the cached type name from [`Cacheable::cache_type_name`] and,
 //! for a type that sets [`WireForm::SCHEMA`], a schema fingerprint: `#` and
 //! sixteen hexadecimal digits, counted in the length of the name. Readers
-//! validate the header before decoding the body so an incompatible payload
-//! can never be misread as the requested type.
+//! validate the header before decoding the body and reject another wire major,
+//! kind, type name or schema fingerprint. The check goes no further than the
+//! header: a fingerprint covers only what [`WireForm::SCHEMA`] describes, and a
+//! change it does not see can still be read as other values.
 //!
 //! Wire majors are independent of the crate's semver. The current major
 //! is exposed as [`WIRE_FORMAT_MAJOR`].
@@ -93,9 +95,10 @@ pub trait WireForm: Cacheable + Serialize + DeserializeOwned {
     /// When set, the header carries it after the type name and a reader with a
     /// different one rejects the entry instead of reading its positions as
     /// other fields. The derive computes it from the names and the declared
-    /// types of the fields. It cannot see a change inside one of those types:
-    /// give the cached type a new `type_name` then, and also after a change to a
-    /// type whose impl keeps the provided `None`.
+    /// types of the fields. It cannot see a change inside one of those types,
+    /// or of the value of a constant used in a field's type, such as an array
+    /// length: give the cached type a new `type_name` then, and also after a
+    /// change to a type whose impl keeps the provided `None`.
     const SCHEMA: Option<u64> = None;
 
     /// Write the body.
