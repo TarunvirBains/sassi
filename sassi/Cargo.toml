@@ -100,7 +100,7 @@ serde_json = { workspace = true }
 # `sassi-macros/Cargo.toml`'s `[package.metadata.lihaaf]` block. The
 # entire compile-fixture surface (proc-macro derive errors + bare
 # trait-bound rejections for `MonotonicWatermark`) is now exercised
-# under `sassi-macros/tests/lihaaf/`. Sassi itself ships no compile
+# under `sassi-macros/tests/lihaaf/`. Sassi itself has no compile
 # fixtures from this crate any more, so no driver dev-dep is needed
 # here.
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

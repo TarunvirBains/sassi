@@ -41,7 +41,7 @@ continues.
 
 Sassi #22 (JSahibON portable JSON) is active and lands with or immediately
 adjacent to issue #23. Issue #23 itself does not add JSahibON, JSON predicates,
-or the serde-json bridge — those ship under #22. The two issues coordinate so
+or the serde-json bridge — those come under #22. The two issues coordinate so
 `JSahibON`, `JFiniteF64`, and `JObject` implement `SassiWire`, and
 `#[cacheable(wire_portable)]` entries with `JSahibON` and `Option<JSahibON>`
 fields pass the guard without application-owned manual markers.
@@ -262,7 +262,7 @@ Required compile-fail coverage:
   automatically `SassiWire`.
 - A `#[cacheable(wire_portable)]` entry with `JSahibON` and `Option<JSahibON>`
   fields that passes without manual application markers (lands as
-  `wire_portable_jsahibon_pass.rs` once #22 ships the types).
+  `wire_portable_jsahibon_pass.rs` once #22 adds the types).
 - Strict helper call on a `Cacheable + Serialize + DeserializeOwned` entry that
   did not opt in to `wire_portable`, proving the entry marker is meaningful.
 - Duplicate `wire_portable` option rejection.

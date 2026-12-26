@@ -34,7 +34,7 @@ sassi = { path = "../sassi" }
 
 # cargo-lihaaf — compile-fixture gate (trybuild replacement). See the
 # `[package.metadata.lihaaf]` block below for fixture-suite
-# configuration. lihaaf ships as the `cargo-lihaaf` binary (cargo
+# configuration. lihaaf is distributed as the `cargo-lihaaf` binary (cargo
 # subcommand), not a library dep; adopters subprocess-spawn `cargo
 # lihaaf` instead of importing `lihaaf::*`. CI installs the
 # `cargo-lihaaf` binary explicitly; local contributors should `cargo

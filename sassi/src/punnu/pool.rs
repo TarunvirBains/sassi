@@ -319,7 +319,7 @@ pub enum SnapshotMode {
 /// Internal-state envelope version. Independent from
 /// [`crate::wire::WIRE_FORMAT_MAJOR`]: the wire major guards the shared
 /// header (magic, kind discriminator, type name); the envelope version
-/// guards the body shape so internal-state evolution can ship without
+/// guards the body shape so internal-state evolution can be released without
 /// rejecting entries-only snapshots that share the same wire major.
 #[cfg(feature = "serde")]
 const PUNNU_INTERNAL_SNAPSHOT_VERSION: u16 = 1;
