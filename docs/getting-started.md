@@ -10,7 +10,7 @@ The default feature set enables `serde` and the native Tokio runtime path:
 
 ```toml
 [dependencies]
-sassi = "0.1.0-beta.6"
+sassi = "0.1.0-beta.7"
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
@@ -117,7 +117,7 @@ Disable it only when you want an L1-only in-process cache with the smallest
 surface:
 
 ```toml
-sassi = { version = "0.1.0-beta.6", default-features = false }
+sassi = { version = "0.1.0-beta.7", default-features = false }
 ```
 
 `runtime-tokio` is the native background-work path. It is selected by default
@@ -130,7 +130,7 @@ explicitly for browser/WASM targets:
 
 ```toml
 sassi = {
-    version = "0.1.0-beta.6",
+    version = "0.1.0-beta.7",
     default-features = false,
     features = ["serde", "runtime-wasm"],
 }
@@ -141,7 +141,7 @@ for selected `time` and `chrono` timestamp types. They are useful when a delta
 sync cursor is already represented by one of those libraries:
 
 ```toml
-sassi = { version = "0.1.0-beta.6", features = ["watermark-time"] }
+sassi = { version = "0.1.0-beta.7", features = ["watermark-time"] }
 ```
 
 `serde-json-bridge` enables conversions between Sassi's portable JSON value
@@ -152,7 +152,7 @@ queries:
 
 ```toml
 [dependencies]
-sassi = { version = "0.1.0-beta.6", features = ["serde-json-bridge"] }
+sassi = { version = "0.1.0-beta.7", features = ["serde-json-bridge"] }
 serde_json = "1"
 ```
 
@@ -194,7 +194,7 @@ entry id and each named field to implement Sassi's `SassiWire` marker, then
 marks the entry as `WirePortable` so callers can use
 `sassi::wire::to_vec_portable` and `from_slice_portable`. The guard does not
 change the bytes; it only rejects fields that are not on Sassi's known portable
-wire allowlist.
+wire allowlist, and serde attributes that would leave a field out.
 
 ## Where Next
 

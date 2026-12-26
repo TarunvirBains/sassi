@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.1.0-beta.7]
+
+### Added
+
+- `sassi::wire::WireForm`: how a type is written to L2 backends, snapshots and
+  the wire functions. A type can supply its own form and a schema fingerprint;
+  an entry with another fingerprint is rejected with
+  `WireFormatError::SchemaMismatch`.
+- `sassi_codegen::generate_wire_form_impl` and `token_text`.
+- `JSahibON::MAX_DEPTH`.
+
+### Changed
+
+- **Breaking:** `#[derive(Cacheable)]` stores a fingerprint of the field names and
+  types with every entry. Entries of a derived type written by an earlier version
+  are rejected, so clear the backend or change the namespace if you use
+  `BackendFailureMode::Error`. Before, a type whose fields changed could read an old
+  entry as other values.
+- **Breaking:** backends, snapshots and the wire functions require `WireForm`
+  instead of `Serialize + DeserializeOwned`. `#[derive(Cacheable)]` provides it.
+  For a hand-written `Cacheable`, add `impl sassi::wire::WireForm for T {}`; in
+  generic code, use the bound `T: WireForm`.
+- **Breaking:** a derived type with a serde attribute that leaves out or changes
+  a field (`skip`, `skip_serializing_if`, `flatten` and similar) no longer
+  compiles where it is stored. Before, its entries came back with other values
+  or could not be read. Use in L1 is unaffected (#45).
+- **Breaking:** writing an entry fails when a nested type leaves out a named
+  field with `skip_serializing_if`. Before, the entry came back with other values.
+- **Breaking:** a `JSahibON` value with more than 128 nested arrays and objects can
+  no longer be serialized or deserialized. Before, a hostile entry could exhaust
+  the stack.
+- `#[cacheable(wire_portable)]` reports those attributes at the field (#45).
+- Writing an entry no longer copies its body.
+
+### Fixed
+
+- When `insert` cannot encode a value, the modes `L1Only` and `Retry` remove the
+  entry it replaces from the backend. Before, other pools kept reading the old
+  value.
+- The time to read a `JSahibON` object, or to build one with
+  `JObject::from_entries`, no longer grows with the square of its size.
+- The bytes of every wire form are checked against fixed samples (#51).
+
 ## [0.1.0-beta.6]
 
 ### Changed

@@ -1,6 +1,6 @@
 # Release Readiness
 
-Sassi v0.1.0-beta.6 is meant to be usable by capable Rust adopters who are
+Sassi v0.1.0-beta.7 is meant to be usable by capable Rust adopters who are
 willing to work with an early but candidate API surface. The goal is not to
 claim that every future integration is done; it is to make the current
 contracts, tradeoffs, and verification expectations visible before publish.
@@ -22,8 +22,8 @@ In scope for the beta:
 - Optional L2 `CacheBackend` support with memory/file in core and Redis in the
   companion crate.
 - Postcard-backed binary value wire (`sassi::wire`) with a fixed binary
-  header that validates wire major, kind, flags, and
-  `Cacheable::cache_type_name()` before the postcard payload is decoded.
+  header that validates wire major, kind, flags, `Cacheable::cache_type_name()`
+  and an optional schema fingerprint before the postcard payload is decoded.
 - `FileBackend` `.sassi` binary records that publish value and inline expiry
   with one atomic file rename. Beta.1 `.json` cache files are ignored.
 - `Punnu::export_entries_postcard` and `Punnu::restore_entries_postcard` for
@@ -74,7 +74,7 @@ In scope for the beta:
 
 ## Out Of Scope For This Beta
 
-These are intentionally not release claims for v0.1.0-beta.6:
+These are intentionally not release claims for v0.1.0-beta.7:
 
 - Full downstream data-layer integration examples.
 - The Bardownski Dioxus/full-stack implementation.
@@ -164,7 +164,7 @@ RUSTDOCFLAGS='-D warnings' cargo doc --workspace --all-features --no-deps --lock
 cargo build -p sassi --target wasm32-unknown-unknown --locked
 cargo build -p sassi --target wasm32-unknown-unknown --no-default-features --features runtime-tokio,runtime-wasm --locked
 cargo build -p sassi --target wasm32-unknown-unknown --no-default-features --features serde,runtime-wasm --locked
-cargo test -p sassi --target wasm32-unknown-unknown --test punnu_executor_wasm --no-default-features --features serde,runtime-wasm --locked
+cargo test -p sassi --target wasm32-unknown-unknown --test punnu_executor_wasm --test wire_samples --no-default-features --features serde,runtime-wasm --locked
 cargo bench -p sassi --bench punnu_bench --features serde,runtime-tokio --locked -- --test
 cargo outdated --workspace --root-deps-only --color never
 cargo publish --dry-run -p sassi-codegen --locked

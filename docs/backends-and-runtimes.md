@@ -58,9 +58,70 @@ that want to claim a cache entry is portable over Sassi's existing wire. Add
 and read the same bytes as `to_vec` / `from_slice`; they only require the entry
 to implement `WirePortable`.
 
-Backend and snapshot APIs keep their current loose serde bounds. `MemoryBackend`, `FileBackend`, `Punnu::insert_serialized`, entries
-export/restore, and whole-pool snapshot/restore do not require
-`WirePortable`.
+Backends, `Punnu::insert_serialized`, entries export/restore and whole-pool
+snapshot/restore do not require `WirePortable`. They require `WireForm`, below.
+
+### What a type needs to be stored
+
+Postcard writes the fields of a value one after another, without their names. A
+field that is left out would shift every field after it. Everything that writes
+or reads Sassi's bytes therefore requires `sassi::wire::WireForm`. A type that
+stays in L1 does not need it.
+
+`#[derive(Cacheable)]` implements it for a type that also derives serde's
+`Serialize` and `Deserialize`, except when one of these attributes is present:
+
+- `skip`, `skip_serializing`, `skip_deserializing`, `skip_serializing_if` or
+  `flatten` on a field;
+- `serialize_with` on a field without `deserialize_with`, or the reverse;
+- `tag` on the type, or `into` without `from` or `try_from`, or the reverse.
+
+An attribute inside `cfg_attr` counts whatever its condition is, and a serde
+attribute that the derive cannot parse is treated the same way.
+
+Such a type still works in L1. Giving it to a backend, a snapshot or a wire
+function does not compile, and the error names the field. Remove the attribute,
+cache a separate type, or write both `Cacheable` and `WireForm` by hand.
+
+A hand-written `Cacheable` needs one more line, and generic code the bound
+`T: WireForm`:
+
+```rust
+impl sassi::wire::WireForm for User {}
+```
+
+Override `serialize_wire` and `deserialize_wire` when the stored form must differ
+from the serde form, for example because the serde form leaves out empty fields
+for JSON.
+
+The derive does not see the types of the fields. When one of them leaves out a
+named field with `skip_serializing_if`, writing the entry fails and the error names
+that field. Sassi cannot detect the following, and such a type may come back with other
+values:
+
+- a nested tuple struct or tuple variant with `skip_serializing_if` on a field:
+  serde does not report that one is missing;
+- a nested type with `skip_serializing` or `skip_deserializing` alone, `tag` on a
+  struct, or a conversion on one side only;
+- a hand-written serde impl, a `with` module, or an `into` and `from` pair that
+  does not return the value it was given.
+
+A type whose `Deserialize` calls `deserialize_any` can be written, but every
+read of it fails. A `JSahibON` value may have up to 128 nested arrays and
+objects; a deeper one cannot be written or read.
+
+`WireForm::SCHEMA` is a fingerprint of the stored fields. An entry written with
+another fingerprint, or with none, is rejected with
+`WireFormatError::SchemaMismatch`. The derive computes it from the names, the order
+and the declared types of the fields, and from the conversions named in `into`,
+`from`, `try_from`, `with`, `serialize_with` and `deserialize_with`.
+
+- Every process that shares entries must declare the type alike: `Option<T>` and
+  `std::option::Option<T>` give different fingerprints.
+- The derive cannot see a change inside a field's type, a type alias or a
+  conversion. Give the cached type a new `type_name` then.
+- A hand-written `WireForm` has no fingerprint unless you set `SCHEMA`. Without one,
+  give the type a new `type_name` when its fields change.
 
 Rejected JSON-like fields should be projected to portable cache fields. Use
 `JSahibON` when the cache needs raw JSON and local JSON predicates, a typed
@@ -186,8 +247,8 @@ script effects replication.
 
 ```toml
 [dependencies]
-sassi = "0.1.0-beta.6"
-sassi-cache-redis = "0.1.0-beta.6"
+sassi = "0.1.0-beta.7"
+sassi-cache-redis = "0.1.0-beta.7"
 ```
 
 ## Shared L2 Upgrade From Beta.1
@@ -204,6 +265,17 @@ miss on `get_async`; with `BackendFailureMode::Error`, it is returned to the
 caller. Operators using shared Redis should clear the keyspace or roll
 `PunnuConfig::namespace` during upgrade so beta.2 readers do not attempt to
 decode beta.1 JSON values.
+
+## Entries of an Earlier Schema
+
+When the fingerprint of a type changes, entries already stored are rejected and
+never decoded. This includes every entry of a derived type written before
+0.1.0-beta.7, which has none. With `BackendFailureMode::L1Only` or
+`Retry` the read is logged and counts as a miss, and the next write replaces the
+entry. With `BackendFailureMode::Error`, `get_async` returns the error until the
+entry is replaced, so clear the backend or change `PunnuConfig::namespace` when
+you upgrade. Storage keys do not contain the fingerprint: while two versions run
+side by side they reject each other's entries, but an invalidation reaches both.
 
 ## Local Snapshots vs Shared Backend Mutation
 
@@ -265,6 +337,16 @@ operation succeeds against L1. This is appropriate when L2 is an optimization.
 `BackendFailureMode::Retry { attempts }` retries before falling back to L1-only
 behavior for retryable failures.
 
+When the new value cannot be encoded, for example because a nested type leaves out
+a field, both modes keep it in L1 and remove the entry it replaces from the
+backend, so that no other pool reads the old value as current. A backend that
+announces removals, such as Redis, then also drops the id from the L1 of every
+pool, the writing one included: the next read is a miss. If the removal fails, the
+writing pool stops reading that id from the backend, as described below; another
+process can still read the old entry.
+
+A backend that cannot be reached during an `insert` keeps the entry it has.
+
 `BackendFailureMode::Error` propagates errors for operations that actually
 touch the backend. Today that means `insert` write-through, `get_async` backend
 reads, and `invalidate` backend invalidation. Fetch and refresh helpers such as
@@ -274,7 +356,8 @@ not write those fetched values through to L2 or publish L2 invalidations for
 query membership changes.
 
 In best-effort modes (`L1Only` and exhausted `Retry`), a failed single-id
-backend invalidation suppresses future `get_async` L2 rehydration for that id in
+backend invalidation, or a failed removal after a value that could not be encoded,
+suppresses future `get_async` L2 rehydration for that id in
 the same process. The suppression is set before the local L1 entry is removed,
 so concurrent same-id `get_async` calls cannot rehydrate L2 while backend
 invalidation is in flight. Suppression is cleared after a later local backend
@@ -312,7 +395,8 @@ pool.insert_serialized(&bytes).await?;
 
 Sassi's `serde` feature uses a postcard-backed binary container for value wire.
 The header carries Sassi magic bytes, wire major `1`, a kind byte, zero flags,
-and `Cacheable::cache_type_name()` before postcard payload bytes. Readers
+`Cacheable::cache_type_name()`, and `WireForm::SCHEMA` when the type sets one,
+before postcard payload bytes. Readers
 validate the header before decoding the typed payload, so an incompatible
 major, kind, type, or flags is rejected before the payload is ever touched.
 
@@ -379,7 +463,7 @@ For `wasm32-unknown-unknown`, enable `runtime-wasm`:
 
 ```toml
 sassi = {
-    version = "0.1.0-beta.6",
+    version = "0.1.0-beta.7",
     default-features = false,
     features = ["serde", "runtime-wasm"],
 }

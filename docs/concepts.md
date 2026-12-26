@@ -146,12 +146,15 @@ keys containing dots, hyphens, empty strings, non-ASCII text, or an initial
 digit. Use `has_key`, `has_any_key`, and `has_all_keys` to query object keys,
 and `value::<T>()` / `eq_json` / `array_contains` / `array_len_*` to query
 values. `Option<JSahibON>` keeps `None` distinct from JSON `null`: `None` is
-missing; `Some(JSahibON::Null)` exists and is JSON null.
+missing; `Some(JSahibON::Null)` exists and is JSON null. A value with more than
+`JSahibON::MAX_DEPTH` (128) nested arrays and objects cannot be serialized. When
+you read the JSON text of a `JSahibON` value, `serde_json` stops earlier, by
+default after 63 nested arrays or 42 nested objects.
 
 ## Wire Portability Guard
 
-The existing `sassi::wire::to_vec` and `from_slice` helpers remain the loose
-serde-backed postcard wire APIs. For entries that want an opt-in portability
+`sassi::wire::to_vec` and `from_slice` accept every type with a `WireForm`; see
+[What a type needs to be stored](backends-and-runtimes.md#what-a-type-needs-to-be-stored). For entries that want an opt-in portability
 guard, derive with `#[cacheable(wire_portable)]` and use
 `sassi::wire::to_vec_portable` / `from_slice_portable`.
 
@@ -163,7 +166,8 @@ and validation behavior do not change.
 This is a guardrail, not a proof. Sassi's `SassiWire` impls are an explicit
 allowlist for known portable components, and manual impls are assertions by the
 application. The derive cannot inspect foreign serde bodies or prove that a
-type avoids `deserialize_any`.
+type avoids `deserialize_any`. It does reject the serde attributes that leave a
+field out, at the attribute.
 
 ## MemQ<T>
 
@@ -359,7 +363,8 @@ let _value = sassi::wire::from_slice::<User>(&payload)?;
 
 Sassi's `serde` feature uses a postcard-backed binary container for value wire.
 The header carries Sassi magic bytes, wire major `1`, a kind byte, zero flags,
-and `Cacheable::cache_type_name()` before postcard payload bytes. Readers
+`Cacheable::cache_type_name()`, and `WireForm::SCHEMA` when the type sets one,
+before postcard payload bytes. Readers
 validate the header before decoding the typed payload, so an incompatible major,
 kind, type, or flags is rejected before the payload is ever touched. TTL is a
 local pool policy and is not embedded in the wire bytes.
