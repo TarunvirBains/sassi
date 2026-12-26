@@ -47,7 +47,8 @@
   value.
 - The time to read a `JSahibON` object, or to build one with
   `JObject::from_entries`, no longer grows with the square of its size.
-- The bytes of every wire form are checked against fixed samples (#51).
+- Fixed samples check the bytes of each container kind, of the schema
+  fingerprint, of both ways an expiry is stored and of `JSahibON` (#51).
 
 ## [0.1.0-beta.6]
 
