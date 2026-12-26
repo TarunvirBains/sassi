@@ -13,6 +13,9 @@
 
 ### Changed
 
+- **Breaking:** update `sassi` and `sassi-cache-redis` together.
+  `sassi-cache-redis` 0.1.0-beta.6 does not compile with `sassi` 0.1.0-beta.7.
+  Sassi's own crates now require each other's exact version.
 - **Breaking:** `#[derive(Cacheable)]` stores a fingerprint of the field names and
   types with every entry. Entries of a derived type written by an earlier version
   are rejected, so clear the backend or change the namespace if you use
@@ -21,7 +24,10 @@
 - **Breaking:** backends, snapshots and the wire functions require `WireForm`
   instead of `Serialize + DeserializeOwned`. `#[derive(Cacheable)]` provides it.
   For a hand-written `Cacheable`, add `impl sassi::wire::WireForm for T {}`; in
-  generic code, use the bound `T: WireForm`.
+  generic code, use the bound `T: WireForm`. `WireForm` is now a supertrait of
+  `WirePortable`, so a type with a hand-written `WirePortable` needs that line too.
+- **Breaking:** `FileBackend` reports a value it cannot encode as
+  `BackendError::WireFormat` instead of `BackendError::Serialization`.
 - **Breaking:** a derived type with a serde attribute that leaves out or changes
   a field (`skip`, `skip_serializing_if`, `flatten` and similar) no longer
   compiles where it is stored. Before, its entries came back with other values
