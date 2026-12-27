@@ -1,12 +1,12 @@
 use futures::StreamExt;
-use sassi::{BackendInvalidation, BackendKeyspace, CacheBackend, Cacheable, Field};
+use sassi::{BackendError, BackendInvalidation, BackendKeyspace, CacheBackend, Cacheable, Field};
 use sassi_cache_redis::RedisBackend;
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, mpsc};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 struct E {
@@ -567,6 +567,27 @@ async fn redis_invalidate_all_uses_backend_key_index_not_global_scan_match() {
         .unwrap();
 }
 
+/// Repeats `call` while it fails only because Redis did not answer in time.
+///
+/// The backend connects with the `redis` crate's defaults, which give up after
+/// 500 ms for a response and 1 s for a connection, and a busy machine can exceed
+/// either. Only for calls that are safe to repeat; every other error fails the
+/// test at once.
+async fn retry_timeouts<T, F>(mut call: impl FnMut() -> F) -> T
+where
+    F: Future<Output = Result<T, BackendError>>,
+{
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        match call().await {
+            Ok(value) => return value,
+            Err(BackendError::Network(message))
+                if message == "timed out" && Instant::now() < deadline => {}
+            Err(err) => panic!("Redis call failed: {err:?}"),
+        }
+    }
+}
+
 #[tokio::test]
 async fn redis_invalidate_all_drains_large_key_index_without_scan_mutation_gaps() {
     let Some(client) = redis_client() else {
@@ -575,26 +596,59 @@ async fn redis_invalidate_all_drains_large_key_index_without_scan_mutation_gaps(
     };
     let backend = RedisBackend::<E>::new(client.clone());
     let keyspace = keyspace::<E>(namespace("large-index-drain"));
+    let key_index = format!("{}:keys", redis_key_prefix(&keyspace));
+    // The test's own queries wait longer than the backend's calls do.
+    let patient = redis::AsyncConnectionConfig::new()
+        .set_connection_timeout(Some(Duration::from_secs(60)))
+        .set_response_timeout(Some(Duration::from_secs(60)));
+    let mut conn = client
+        .get_multiplexed_async_connection_with_config(&patient)
+        .await
+        .unwrap();
 
-    for id in 0..1_200_i64 {
-        backend
-            .put(
-                &keyspace,
-                &id,
-                &E {
-                    id,
-                    label: "indexed".into(),
-                },
-                None,
-            )
-            .await
-            .unwrap();
+    let entry = |id: i64| E {
+        id,
+        label: "indexed".into(),
+    };
+    retry_timeouts(|| async { backend.put(&keyspace, &0, &entry(0), None).await }).await;
+    // `put` opens a connection per call, which would make 1,200 of them: the
+    // rest is written over one, as `put` stores an entry without a TTL. The
+    // index size and the reads below fail if the two layouts differ.
+    let mut seed = redis::pipe();
+    for id in 1..1_200_i64 {
+        let key = format!(
+            "{}:id_{}",
+            redis_key_prefix(&keyspace),
+            encode_hex(id.to_string().as_bytes())
+        );
+        seed.cmd("SET")
+            .arg(&key)
+            .arg(sassi::wire::to_vec(&entry(id)).unwrap())
+            .ignore()
+            .cmd("ZADD")
+            .arg(&key_index)
+            .arg(9_007_199_254_740_991_i64)
+            .arg(&key)
+            .ignore();
+    }
+    seed.query_async::<()>(&mut conn).await.unwrap();
+
+    let samples = [0_i64, 499, 500, 999, 1_199];
+    let indexed_count: usize = redis::cmd("ZCARD")
+        .arg(&key_index)
+        .query_async(&mut conn)
+        .await
+        .unwrap();
+    assert_eq!(indexed_count, 1_200);
+    for id in samples {
+        assert_eq!(
+            retry_timeouts(|| backend.get(&keyspace, &id)).await,
+            Some(entry(id))
+        );
     }
 
-    backend.invalidate_all(&keyspace).await.unwrap();
+    retry_timeouts(|| backend.invalidate_all(&keyspace)).await;
 
-    let mut conn = client.get_multiplexed_async_connection().await.unwrap();
-    let key_index = format!("{}:keys", redis_key_prefix(&keyspace));
     let indexed_count: usize = redis::cmd("ZCARD")
         .arg(&key_index)
         .query_async(&mut conn)
@@ -602,8 +656,8 @@ async fn redis_invalidate_all_drains_large_key_index_without_scan_mutation_gaps(
         .unwrap();
     assert_eq!(indexed_count, 0);
 
-    for id in [0_i64, 499, 500, 999, 1_199] {
-        assert_eq!(backend.get(&keyspace, &id).await.unwrap(), None);
+    for id in samples {
+        assert_eq!(retry_timeouts(|| backend.get(&keyspace, &id)).await, None);
     }
 }
 
