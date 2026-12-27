@@ -1,0 +1,31 @@
+error: `#[wire_schema(...)]` has no effect here: put the version on a field
+ --> $DIR/wire_schema_version_without_effect.rs:9:3
+  |
+9 | #[wire_schema(version = "1")]
+  |   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `#[wire_schema(...)]` has no effect here: put the version on a field
+  --> $DIR/wire_schema_version_without_effect.rs:14:3
+   |
+14 | #[wire_schema(version = "1")]
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `#[wire_schema(...)]` has no effect here: put the version on a field
+  --> $DIR/wire_schema_version_without_effect.rs:22:7
+   |
+22 |     #[wire_schema(version = "1")]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `#[wire_schema(...)]` has no effect here: `into` and `from` replace the type's fields, so put the version on a field of the converted type
+  --> $DIR/wire_schema_version_without_effect.rs:28:20
+   |
+28 | struct Converted(#[wire_schema(version = "1")] u8);
+   |                    ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: `#[wire_schema(...)]` has no effect here: the field is not stored, so remove the version
+  --> $DIR/wire_schema_version_without_effect.rs:47:7
+   |
+47 |     #[wire_schema(version = "1")]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: aborting due to 5 previous errors

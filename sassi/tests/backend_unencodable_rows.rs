@@ -29,6 +29,7 @@ struct Address {
 #[cacheable(type_name = "order")]
 struct Order {
     id: u64,
+    #[wire_schema(version = "1")]
     address: Address,
     note: JSahibON,
 }

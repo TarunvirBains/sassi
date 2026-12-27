@@ -39,9 +39,27 @@ use proc_macro2::{Span, TokenStream as TokenStream2};
 /// - `id`'s type must implement `Hash + Eq + Clone + Ord + Send + Sync + 'static`.
 /// - `watermark_field`, when present, must name a field whose type
 ///   implements `sassi::MonotonicWatermark`.
-#[proc_macro_derive(Cacheable, attributes(cacheable))]
+#[proc_macro_derive(Cacheable, attributes(cacheable, wire_schema))]
 pub fn derive_cacheable(input: TokenStream) -> TokenStream {
     cacheable::derive_cacheable(input)
+}
+
+/// Derive macro for `sassi::wire::WireSchema`, for a struct or an enum that is
+/// the type of a field in a cached type.
+///
+/// `#[derive(Cacheable)]` implements the trait as well; do not derive both.
+///
+/// `#[wire_schema(version = "...")]` on a field replaces the schema of the
+/// field's type. It is needed for a type without `WireSchema` and for a field
+/// with `serde(with)`. Change the version whenever that type or that code stores
+/// something else.
+#[proc_macro_derive(WireSchema, attributes(wire_schema))]
+pub fn derive_wire_schema(input: TokenStream) -> TokenStream {
+    let parsed = syn::parse_macro_input!(input as syn::DeriveInput);
+    match sassi_path() {
+        Ok(path) => sassi_codegen::generate_wire_schema_impl(&parsed, &path).into(),
+        Err(err) => err.to_compile_error().into(),
+    }
 }
 
 /// Attribute macro for registering a trait implementation with

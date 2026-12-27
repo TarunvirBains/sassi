@@ -71,7 +71,7 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 # Macro substrate
 proc-macro2 = "1"
 quote = "1"
-syn = { version = "2", features = ["full"] }
+syn = { version = "2", features = ["full", "visit-mut"] }
 proc-macro-crate = "3.5.0"
 
 # Typed distributed plugin registration. Used by sassi's

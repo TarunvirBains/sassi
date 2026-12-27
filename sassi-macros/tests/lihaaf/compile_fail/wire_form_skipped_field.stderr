@@ -2,9 +2,9 @@ error[E0277]: `SkippedOnWire` cannot be written to a cache backend or snapshot: 
     --> $DIR/wire_form_skipped_field.rs:14:54
      |
   14 |     let _ = sassi::Punnu::<SkippedOnWire>::builder().backend(sassi::MemoryBackend::default());
-     |                                                      ^^^^^^^ refused because of a serde attribute
+     |                                                      ^^^^^^^ cannot be stored as it is
      |
-     = help: the trait `__ReadableFromTheWire` is not implemented for `()`
+     = help: the trait `_::__ReadableFromTheWire` is not implemented for `()`
 help: this trait has no implementations, consider adding one
     --> $DIR/wire_form_skipped_field.rs:4:48
      |
@@ -33,11 +33,11 @@ error[E0277]: `SkippedOnWire` cannot be written to a cache backend or snapshot: 
     --> $DIR/wire_form_skipped_field.rs:14:62
      |
   14 |     let _ = sassi::Punnu::<SkippedOnWire>::builder().backend(sassi::MemoryBackend::default());
-     |                                                      ------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ refused because of a serde attribute
+     |                                                      ------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot be stored as it is
      |                                                      |
      |                                                      required by a bound introduced by this call
      |
-     = help: the trait `__ReadableFromTheWire` is not implemented for `()`
+     = help: the trait `_::__ReadableFromTheWire` is not implemented for `()`
 help: this trait has no implementations, consider adding one
     --> $DIR/wire_form_skipped_field.rs:4:48
      |

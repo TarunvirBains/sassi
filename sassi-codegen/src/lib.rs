@@ -33,6 +33,7 @@ mod cacheable_impl;
 mod derive_options;
 mod fields_struct;
 mod wire_form;
+mod wire_schema;
 
 pub use cacheable_impl::{
     generate_cacheable_impl, generate_delta_sync_cacheable_impl, generate_wire_portable_impl,
@@ -43,6 +44,7 @@ pub use derive_options::{
 };
 pub use fields_struct::generate_fields_struct;
 pub use wire_form::{generate_wire_form_impl, token_text};
+pub use wire_schema::{generate_json_schema_impl, generate_wire_schema_impl};
 
 /// Convert a `FoundCrate` result from `proc-macro-crate::crate_name("sassi")`
 /// into the absolute path token stream that codegen functions should use as

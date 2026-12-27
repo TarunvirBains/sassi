@@ -10,7 +10,8 @@
 //! validate the header before decoding the body and reject another wire major,
 //! kind, type name or schema fingerprint. The check goes no further than the
 //! header: a fingerprint covers only what [`WireForm::SCHEMA`] describes, and a
-//! change it does not see can still be read as other values.
+//! change it does not see can still be read as other values. For a derived type
+//! it is composed from the [`WireSchema`] of every field.
 //!
 //! Wire majors are independent of the crate's semver. The current major
 //! is exposed as [`WIRE_FORMAT_MAJOR`].
@@ -28,7 +29,12 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod complete;
+mod schema;
 use complete::{Complete, Omitted};
+pub use sassi_macros::WireSchema;
+#[doc(hidden)]
+pub use schema::Itself;
+pub use schema::{WireSchema, schema};
 
 /// Current Sassi binary wire-format major version.
 pub const WIRE_FORMAT_MAJOR: u16 = 1;
@@ -62,9 +68,10 @@ const SCHEMA_TAG_LEN: usize = 17;
 /// unreadable or lose a value. Postcard writes values by position, without
 /// names, so `skip`, `skip_serializing_if`, `flatten` and one-sided
 /// conversions are refused where the type reaches the wire, with an error that
-/// names the field. A nested type that leaves out a named field is an error when
-/// the entry is written. For a hand-written [`Cacheable`], implement it with an empty
-/// body:
+/// names the field. The type of every field must implement [`WireSchema`], which
+/// has a derive with the same rules, or have a version on the field.
+///
+/// For a hand-written [`Cacheable`], implement it with an empty body:
 ///
 /// ```
 /// use sassi::{Cacheable, wire::{WireForm, from_slice, to_vec}};
@@ -94,11 +101,13 @@ pub trait WireForm: Cacheable + Serialize + DeserializeOwned {
     ///
     /// When set, the header carries it after the type name and a reader with a
     /// different one rejects the entry instead of reading its positions as
-    /// other fields. The derive computes it from the names and the declared
-    /// types of the fields. It cannot see a change inside one of those types,
-    /// or of the value of a constant used in a field's type, such as an array
-    /// length: give the cached type a new `type_name` then, and also after a
-    /// change to a type whose impl keeps the provided `None`.
+    /// other fields. The derive composes it from the names of the fields and
+    /// the [`WireSchema`] of their types.
+    ///
+    /// A type whose impl keeps the provided `None` has no protection: give it a
+    /// new `type_name` whenever its fields change. To have it checked, derive
+    /// [`WireSchema`] for the type and write
+    /// `const SCHEMA: Option<u64> = Some(<Self as WireSchema>::SCHEMA);`.
     const SCHEMA: Option<u64> = None;
 
     /// Write the body.
