@@ -1864,6 +1864,7 @@ dependencies = [
  "sassi",
  "sassi-codegen",
  "syn",
+ "tempfile",
 ]
 
 [[package]]
