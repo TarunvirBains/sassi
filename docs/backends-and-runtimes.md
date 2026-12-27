@@ -161,7 +161,7 @@ struct File {
 ```
 
 A field also needs a version when its type names the struct or enum it belongs to
-(by its name or as `Self`) in either of these ways:
+in either of these ways:
 
 - as an argument of a type with a trait bound, such as `parent: Id<User>` in
   `User`, with `struct Id<T: Entity>`;

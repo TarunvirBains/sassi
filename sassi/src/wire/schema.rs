@@ -92,9 +92,9 @@ use std::sync::{Arc, Mutex, RwLock, atomic};
 /// `PhantomData<T>` counts as containing `T`.
 ///
 /// A version on a field is also needed when its type names the struct or enum it
-/// belongs to (by its name or as `Self`) as an argument of a type with a trait
-/// bound, such as `parent: Id<User>` in `User` with `struct Id<T: Entity>`, or in
-/// a projection such as `<User as Entity>::K`. The derive puts a stand-in where
+/// belongs to as an argument of a type with a trait bound, such as
+/// `parent: Id<User>` in `User` with `struct Id<T: Entity>`, or in a projection
+/// such as `<User as Entity>::K`. The derive puts a stand-in where
 /// the type names itself, and the stand-in implements none of your traits. This
 /// applies to types that are never stored too. The compiler reports it as "the
 /// trait bound `sassi::wire::Itself<...>: Entity` is not satisfied".
