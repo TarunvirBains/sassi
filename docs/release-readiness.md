@@ -1,6 +1,6 @@
 # Release Readiness
 
-Sassi v0.1.0-beta.7 is meant to be usable by capable Rust adopters who are
+Sassi v0.1.0-beta.8 is meant to be usable by capable Rust adopters who are
 willing to work with an early but candidate API surface. The goal is not to
 claim that every future integration is done; it is to make the current
 contracts, tradeoffs, and verification expectations visible before publish.
@@ -58,6 +58,9 @@ In scope for the beta:
   portability guard over the existing postcard wire. The guard does not change
   wire bytes, kind, flags, header validation, backend bounds, or snapshot
   bounds.
+- `wire::WireSchema`, with a derive: the fingerprint of a derived cached type covers
+  the types of its fields at every level, and a field type without it does not
+  compile in a stored type.
 - Lihaaf compile fixtures for proc-macro diagnostics and bare trait-bound
   checks. The fixture runner is pinned in CI and treated as release
   infrastructure rather than an in-tree dev-dependency.
@@ -74,7 +77,7 @@ In scope for the beta:
 
 ## Out Of Scope For This Beta
 
-These are intentionally not release claims for v0.1.0-beta.7:
+These are intentionally not release claims for v0.1.0-beta.8:
 
 - Full downstream data-layer integration examples.
 - The Bardownski Dioxus/full-stack implementation.

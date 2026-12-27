@@ -1,0 +1,36 @@
+error[E0277]: `Price` cannot be written to a cache backend or snapshot: field `amount` has `serde(with)`, and that code decides what is stored; add `#[wire_schema(version = "1")]` to the field and change the version when the stored form changes
+   --> $DIR/wire_schema_conversion_without_version.rs:23:33
+    |
+ 23 |     let _ = sassi::wire::to_vec(&Price { id: 1, amount: 5 });
+    |             ------------------- ^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot be stored as it is
+    |             |
+    |             required by a bound introduced by this call
+    |
+    = help: the trait `_::__ReadableFromTheWire` is not implemented for `()`
+help: this trait has no implementations, consider adding one
+   --> $DIR/wire_schema_conversion_without_version.rs:14:34
+    |
+ 14 | #[derive(Serialize, Deserialize, Cacheable)]
+    |                                  ^^^^^^^^^
+note: required for `Price` to implement `WireForm`
+   --> $DIR/wire_schema_conversion_without_version.rs:16:8
+    |
+ 14 | #[derive(Serialize, Deserialize, Cacheable)]
+    |                                  --------- type parameter would need to implement `WireForm`
+ 15 | #[serde(crate = "sassi::__private::serde")]
+ 16 | struct Price {
+    |        ^^^^^
+    = help: consider manually implementing `WireForm` to avoid undesired bounds
+note: required by a bound in `to_vec`
+   --> sassi/src/wire.rs:454:8
+    |
+452 | pub fn to_vec<T>(payload: &T) -> Result<Vec<u8>, WireFormatError>
+    |        ------ required by a bound in this function
+453 | where
+454 |     T: WireForm,
+    |        ^^^^^^^^ required by this bound in `to_vec`
+    = note: this error originates in the derive macro `Cacheable` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: aborting due to 1 previous error
+
+For more information about this error, try `rustc --explain E0277`.

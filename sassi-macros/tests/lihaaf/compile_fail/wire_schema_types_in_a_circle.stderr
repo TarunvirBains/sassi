@@ -1,0 +1,68 @@
+error[E0275]: overflow evaluating the requirement `Box<Folder>: WireSchema`
+ --> $DIR/wire_schema_types_in_a_circle.rs:5:17
+  |
+5 | #[derive(Clone, Cacheable)]
+  |                 ^^^^^^^^^
+  |
+  = note: required for `Option<Box<Folder>>` to implement `WireSchema`
+  = note: 2 redundant requirements hidden
+  = note: required for `Vec<File>` to implement `WireSchema`
+  = note: this error originates in the derive macro `Cacheable` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0275]: overflow evaluating the requirement `Vec<File>: WireSchema`
+ --> $DIR/wire_schema_types_in_a_circle.rs:5:17
+  |
+5 | #[derive(Clone, Cacheable)]
+  |                 ^^^^^^^^^
+  |
+note: required for `Folder` to implement `WireSchema`
+ --> $DIR/wire_schema_types_in_a_circle.rs:6:8
+  |
+5 | #[derive(Clone, Cacheable)]
+  |                 --------- type parameter would need to implement `WireSchema`
+6 | struct Folder {
+  |        ^^^^^^
+  = help: consider manually implementing `WireSchema` to avoid undesired bounds
+  = note: 4 redundant requirements hidden
+  = note: required for `Vec<File>` to implement `WireSchema`
+  = note: this error originates in the derive macro `Cacheable` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0275]: overflow evaluating the requirement `Vec<File>: WireSchema`
+  --> $DIR/wire_schema_types_in_a_circle.rs:11:17
+   |
+11 | #[derive(Clone, Cacheable)]
+   |                 ^^^^^^^^^
+   |
+note: required for `Folder` to implement `WireSchema`
+  --> $DIR/wire_schema_types_in_a_circle.rs:6:8
+   |
+ 5 | #[derive(Clone, Cacheable)]
+   |                 --------- type parameter would need to implement `WireSchema`
+ 6 | struct Folder {
+   |        ^^^^^^
+   = help: consider manually implementing `WireSchema` to avoid undesired bounds
+   = note: 2 redundant requirements hidden
+   = note: required for `Option<Box<Folder>>` to implement `WireSchema`
+   = note: this error originates in the derive macro `Cacheable` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0275]: overflow evaluating the requirement `Option<Box<Folder>>: WireSchema`
+  --> $DIR/wire_schema_types_in_a_circle.rs:11:17
+   |
+11 | #[derive(Clone, Cacheable)]
+   |                 ^^^^^^^^^
+   |
+note: required for `File` to implement `WireSchema`
+  --> $DIR/wire_schema_types_in_a_circle.rs:12:8
+   |
+11 | #[derive(Clone, Cacheable)]
+   |                 --------- type parameter would need to implement `WireSchema`
+12 | struct File {
+   |        ^^^^
+   = help: consider manually implementing `WireSchema` to avoid undesired bounds
+   = note: 4 redundant requirements hidden
+   = note: required for `Option<Box<Folder>>` to implement `WireSchema`
+   = note: this error originates in the derive macro `Cacheable` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: aborting due to 4 previous errors
+
+For more information about this error, try `rustc --explain E0275`.

@@ -20,7 +20,7 @@ proc-macro2 = { workspace = true }
 proc-macro-crate = { workspace = true }
 quote = { workspace = true }
 syn = { workspace = true }
-sassi-codegen = { path = "../sassi-codegen", version = "=0.1.0-beta.7" }
+sassi-codegen = { path = "../sassi-codegen", version = "=0.1.0-beta.8" }
 
 [dev-dependencies]
 # `sassi` as a dev-dep forms a cycle (`sassi` regularly depends on
@@ -31,6 +31,7 @@ sassi-codegen = { path = "../sassi-codegen", version = "=0.1.0-beta.7" }
 # can `use sassi::{Cacheable, MonotonicWatermark, ...}` and reach the
 # proc-macros through `sassi`'s `pub use sassi_macros::*` re-export.
 sassi = { path = "../sassi" }
+tempfile = "3"
 
 # cargo-lihaaf — compile-fixture gate (trybuild replacement). See the
 # `[package.metadata.lihaaf]` block below for fixture-suite

@@ -2,9 +2,10 @@
 //!
 //! `serde(skip_serializing_if)` reports a missing field to the serializer, and
 //! postcard ignores the report: the reader then takes the next field's bytes in
-//! its place. The derive refuses the attribute on a cached type itself; this
-//! catches it in the types nested in it, for named fields. For a tuple struct or
-//! tuple variant serde reports nothing, and it goes unnoticed. The bytes written are postcard's own.
+//! its place. The derives refuse the attribute; this catches it in a type that a
+//! field's version vouches for, and `skip_field` in a hand-written impl. For a tuple
+//! struct or tuple variant serde reports nothing. The bytes written are postcard's
+//! own.
 
 use serde::ser::{
     Serialize, SerializeMap, SerializeSeq, SerializeStruct, SerializeStructVariant, SerializeTuple,

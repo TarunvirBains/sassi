@@ -1,8 +1,11 @@
 use sassi::__private::serde::{Deserialize, Serialize};
-use sassi::{Cacheable, wire::SassiWire};
+use sassi::{
+    Cacheable,
+    wire::{SassiWire, WireSchema},
+};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, WireSchema)]
 #[serde(crate = "sassi::__private::serde")]
 struct PortableNewtype(String);
 

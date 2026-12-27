@@ -1,4 +1,5 @@
-//! Types nested in a cached type, whose serde attributes the derive cannot see.
+//! Types nested in a cached type that have no `WireSchema`: a version vouches
+//! for them, and a field they leave out is still an error when writing.
 #![cfg(feature = "serde")]
 
 use sassi::{Cacheable, WireFormatError, wire};
@@ -32,10 +33,15 @@ struct Unit;
 #[cacheable(type_name = "order")]
 struct Order {
     id: u64,
+    #[wire_schema(version = "1")]
     address: Option<Address>,
+    #[wire_schema(version = "1")]
     more: Vec<(u8, Address)>,
+    #[wire_schema(version = "1")]
     named: BTreeMap<String, Address>,
+    #[wire_schema(version = "1")]
     to: Destination,
+    #[wire_schema(version = "1")]
     unit: Unit,
     total: (i8, i128, f32, char, [u16; 2]),
 }

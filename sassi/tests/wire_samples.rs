@@ -114,7 +114,7 @@ fn a_derived_type() {
 }
 
 const DERIVED: &str =
-    "5341535349005700 0100 01 00 1900 656e7472792e7631 2366333236366633386466363437666631 010007";
+    "5341535349005700 0100 01 00 1900 656e7472792e7631 2339313761323634633963643830663563 010007";
 
 /// Stores a number as its decimal text, so that a field has a conversion.
 mod as_text {
@@ -144,6 +144,7 @@ fn a_derived_type_with_a_field_conversion() {
             serialize_with = "as_text::serialize",
             deserialize_with = "as_text::deserialize"
         )]
+        #[wire_schema(version = "1")]
         following: u8,
     }
     check(
@@ -156,7 +157,7 @@ fn a_derived_type_with_a_field_conversion() {
 }
 
 const FIELD_CONVERSION: &str =
-    "5341535349005700 0100 01 00 1900 656e7472792e7631 2362613231663765613264646332663039 010137";
+    "5341535349005700 0100 01 00 1900 656e7472792e7631 2363656236363761653530323762626335 010137";
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 #[cfg_attr(not(target_arch = "wasm32"), test)]
@@ -188,7 +189,7 @@ fn a_derived_type_with_a_type_conversion() {
 }
 
 const TYPE_CONVERSION: &str =
-    "5341535349005700 0100 01 00 1900 656e7472792e7631 2336626264643464316435613138376366 0107";
+    "5341535349005700 0100 01 00 1900 656e7472792e7631 2362326264353363316666316361663134 0107";
 
 /// A variant is stored as its position, then its content.
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
