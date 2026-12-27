@@ -135,6 +135,9 @@ in a stored type without it:
   `Tree<A>`. With its own arguments it needs none.
 
 Two types that contain each other need a version on one of the fields in the circle.
+A type contains every type named in its fields, also one that holds no value: an id
+typed with `PhantomData<T>` counts as containing `T`, so a `User` with an `Id<Team>`
+and a `Team` with an `Id<User>` contain each other.
 This also applies to types with `#[derive(Cacheable)]` that are never stored and have
 no serde impls. Without the version they fail to compile:
 

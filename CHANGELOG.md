@@ -19,7 +19,8 @@
 - **Breaking:** two types with `#[derive(Cacheable)]` that contain each other no
   longer compile, also when they stay in L1 and have no serde impls. The error is
   "overflow evaluating the requirement `...: WireSchema`". Add
-  `#[wire_schema(version = "1")]` to one of the two fields.
+  `#[wire_schema(version = "1")]` to one of the two fields. An id typed with
+  `PhantomData<T>` counts as containing `T`.
 - **Breaking:** a struct or enum that names itself as an argument of a type with a
   trait bound (`parent: Id<User>` in `User`, with `struct Id<T: Entity>`), or in a
   field type such as `<User as Entity>::K`, no longer compiles with

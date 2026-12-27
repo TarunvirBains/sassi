@@ -87,7 +87,9 @@ use std::sync::{Arc, Mutex, RwLock, atomic};
 /// A type may contain itself. A version on a field is needed when it contains
 /// itself with other type arguments, and on one of the fields when two types
 /// contain each other. The compiler reports the second case as "overflow
-/// evaluating the requirement `...: WireSchema`".
+/// evaluating the requirement `...: WireSchema`". A type contains every type
+/// named in its fields, also one that holds no value: an id typed with
+/// `PhantomData<T>` counts as containing `T`.
 ///
 /// A version on a field is also needed when its type names the struct or enum it
 /// belongs to (by its name or as `Self`) as an argument of a type with a trait
