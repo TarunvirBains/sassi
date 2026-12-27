@@ -96,9 +96,13 @@ for JSON.
 
 The type of every field needs `sassi::wire::WireSchema`, so that Sassi notices when
 that type changes. The types of the standard library that serde can write and read
-back and Sassi's own types have it; so do the types of `time` and `chrono` with the
-features `watermark-time` and `watermark-chrono`. Derive it for your own structs
-and enums, at every level:
+back and Sassi's own types have it. So do these, with the feature `watermark-time`:
+`time`'s `Date`, `Duration`, `Month`, `OffsetDateTime`, `PrimitiveDateTime`, `Time`,
+`UtcOffset` and `Weekday`; and with `watermark-chrono`: `chrono`'s `DateTime<Utc>`,
+`DateTime<FixedOffset>`, `NaiveDate`, `NaiveDateTime` and `NaiveTime`. Other types of
+these crates, such as `time::UtcDateTime`, `chrono::Weekday`, `chrono::TimeDelta` or
+`DateTime<Local>`, need a version like any type of another crate. Derive
+`WireSchema` for your own structs and enums, at every level:
 
 ```rust
 use sassi::{Cacheable, wire::WireSchema};
@@ -132,7 +136,8 @@ in a stored type without it:
 - it has `serde(with)`, or `serialize_with` together with `deserialize_with`: code
   decides what is stored;
 - the type contains itself with other type arguments, such as a `Tree<u8>` inside
-  `Tree<A>`. With its own arguments it needs none.
+  `Tree<A>`. With its own arguments it needs none, if it is written by its plain
+  name (see below).
 
 Two types that contain each other need a version on one of the fields in the circle.
 A type contains every type named in its fields, also one that holds no value: an id
@@ -200,6 +205,19 @@ impl Entity for User {
 The version stands for the whole field type, so change it when `Id` or `K` stores
 something else.
 
+A type that contains itself has to write its plain name there. The derive does not
+recognize a path or an alias as the same type: `Option<Box<crate::User>>` or
+`self::User` in `User`, or `Vec<Me>` with `type Me = User`, fail to compile, also in
+a type that is never stored:
+
+```text
+error[E0275]: overflow evaluating the requirement `Option<Box<User>>: WireSchema`
+```
+
+Write `Option<Box<User>>`, or add a version to the field. `Self` works in a type that
+derives only `WireSchema`; a type with `#[derive(Cacheable)]` cannot use `Self` in a
+field type.
+
 A version is an error where it would be ignored: on a type or an enum variant, on a
 field that is not stored, and on the fields of a type with `into` and `from`. In the
 last case put it on a field of the converted type.
@@ -233,8 +251,11 @@ another fingerprint, or with none, is rejected with
 `WireFormatError::SchemaMismatch`. The derive composes it at compile time from the
 names and the order of the fields and the schema of each field's type. Array
 lengths, generic parameters, enum variants, nested fields and the types behind an
-alias are therefore part of it. The spelling of a type is not: `Option<T>` and
-`std::option::Option<T>` are the same.
+alias are therefore part of it. For a field without a version or serde conversion
+the spelling of its type is not: `Option<T>` and `std::option::Option<T>` are the
+same. For a field with a version, the type as written also counts, and so does the
+text of a serde conversion attribute. Processes that share entries must write them
+alike.
 
 Some changes cannot be seen. Change the version of the field, or give the cached
 type a new `type_name`, when

@@ -106,8 +106,10 @@ browser's `Performance.now()` API.
 ### `--no-default-features --features watermark-time,watermark-chrono`
 
 Adds `time` and `chrono` (default features off) for the `MonotonicWatermark`
-marker impls that pair with their respective timestamp types. These features
-are additive; they do not enable any other behavior. Consumers that already
+marker impls that pair with their respective timestamp types, and, together with
+the `serde` feature, `wire::WireSchema` impls for the common types of those
+crates, so that they can be fields of a stored type. These features are additive;
+they do not enable any other behavior. Consumers that already
 have `time` or `chrono` in their dep graph will deduplicate.
 
 ## `sassi-codegen` Public Dependency Footprint

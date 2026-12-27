@@ -18,8 +18,12 @@ use std::sync::{Arc, Mutex, RwLock, atomic};
 ///
 /// Sassi implements it for its own types, for the types of the standard library
 /// that serde can write and read back (not for `Weak`, which serde reads as
-/// empty), and with the features `watermark-time` and
-/// `watermark-chrono` for those crates. Derive it for your own:
+/// empty). With the feature `watermark-time` it implements it for `time`'s
+/// `Date`, `Duration`, `Month`, `OffsetDateTime`, `PrimitiveDateTime`, `Time`,
+/// `UtcOffset` and `Weekday`, and with `watermark-chrono` for `chrono`'s
+/// `DateTime<Utc>`, `DateTime<FixedOffset>`, `NaiveDate`, `NaiveDateTime` and
+/// `NaiveTime`. Other types of these crates need a version, like any type of
+/// another crate. Derive it for your own:
 ///
 /// ```
 /// use sassi::{Cacheable, wire::{WireSchema, from_slice, to_vec}};
@@ -84,12 +88,19 @@ use std::sync::{Arc, Mutex, RwLock, atomic};
 /// an error: on a type or a variant, on a field that is not stored, and on the
 /// fields of a type with `into` and `from`.
 ///
-/// A type may contain itself. A version on a field is needed when it contains
+/// A type may contain itself, written by its plain name. A version on a field is needed when it contains
 /// itself with other type arguments, and on one of the fields when two types
 /// contain each other. The compiler reports the second case as "overflow
 /// evaluating the requirement `...: WireSchema`". A type contains every type
 /// named in its fields, also one that holds no value: an id typed with
 /// `PhantomData<T>` counts as containing `T`.
+///
+/// The derive does not recognize a path or an alias as the type itself:
+/// `Option<Box<crate::User>>` or `self::User` in `User`, or `Vec<Me>` with
+/// `type Me = User`, fail with the same overflow error, also in a type that is
+/// never stored. Write the plain name, or add a version to the field. `Self`
+/// works in a type that derives only `WireSchema`; a type with
+/// `#[derive(Cacheable)]` cannot use `Self` in a field type.
 ///
 /// A version on a field is also needed when its type names the struct or enum it
 /// belongs to as an argument of a type with a trait bound, such as

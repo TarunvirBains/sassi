@@ -12,10 +12,11 @@
 ### Changed
 
 - **Breaking:** the type of every field of a stored type needs `WireSchema`. The
-  standard library's types, Sassi's own, and those of `time` and `chrono` (with
-  the watermark features) have it. Add `#[derive(sassi::wire::WireSchema)]` to your
+  standard library's types, Sassi's own, and, with the watermark features, the
+  common types of `time` and `chrono` have it (the
+  documentation of `WireSchema` lists them). Add `#[derive(sassi::wire::WireSchema)]` to your
   own field types, and `#[wire_schema(version = "1")]` to a field whose type is
-  from another crate. Use in L1 needs neither, with two exceptions, below.
+  from another crate. Use in L1 needs neither, with three exceptions, below.
 - **Breaking:** two types with `#[derive(Cacheable)]` that contain each other no
   longer compile, also when they stay in L1 and have no serde impls. The error is
   "overflow evaluating the requirement `...: WireSchema`". Add
@@ -27,6 +28,12 @@
   `#[derive(Cacheable)]`, also when it is never stored. The error is "the trait
   bound `sassi::wire::Itself<...>: Entity` is not satisfied". Add
   `#[wire_schema(version = "1")]` to that field.
+- **Breaking:** a type that names itself by a path or an alias
+  (`Option<Box<crate::User>>` or `self::User` in `User`, or `Vec<Me>` with
+  `type Me = User`) no longer compiles with `#[derive(Cacheable)]`, also when it
+  is never stored. The error is "overflow evaluating the requirement
+  `...: WireSchema`". Write the plain name, or add
+  `#[wire_schema(version = "1")]` to that field.
 - **Breaking:** a field with `serde(with)`, or with `serialize_with` and
   `deserialize_with`, needs `#[wire_schema(version = "1")]` in a stored type.
 - **Breaking:** entries of derived types written by an earlier version are rejected.
@@ -35,7 +42,10 @@
 - Attributes that lose or shift a value are now refused at compile time in the
   types of fields too, and in tuple fields and enum variants, where they went
   unnoticed.
-- The fingerprint no longer depends on how a type is spelled.
+- For a field without a version or serde conversion, the fingerprint no longer
+  depends on how its type is spelled. For a field with a version, the type as
+  written also counts, and so does the text of a serde conversion attribute.
+  Processes that share entries must write them alike.
 
 ### Fixed
 
