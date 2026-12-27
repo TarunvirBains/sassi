@@ -94,17 +94,92 @@ Override `serialize_wire` and `deserialize_wire` when the stored form must diffe
 from the serde form, for example because the serde form leaves out empty fields
 for JSON.
 
-The derive does not see the types of the fields. When one of them leaves out a
-named field with `skip_serializing_if`, writing the entry fails and the error names
-that field. Sassi cannot detect the following, and such a type may come back with other
-values:
+The type of every field needs `sassi::wire::WireSchema`, so that Sassi notices when
+that type changes. The types of the standard library that serde can write and read
+back and Sassi's own types have it; so do the types of `time` and `chrono` with the
+features `watermark-time` and `watermark-chrono`. Derive it for your own structs
+and enums, at every level:
 
-- a nested tuple struct or tuple variant with `skip_serializing_if` on a field:
-  serde does not report that one is missing;
-- a nested type with `skip_serializing` or `skip_deserializing` alone, `tag` on a
-  struct, or a conversion on one side only;
-- a hand-written serde impl, a `with` module, or an `into` and `from` pair that
-  does not return the value it was given.
+```rust
+use sassi::{Cacheable, wire::WireSchema};
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, WireSchema)]
+struct Address {
+    street: String,
+    zip: u32,
+}
+
+#[derive(Serialize, Deserialize, Cacheable)]
+#[cacheable(type_name = "myapp.Customer")]
+struct Customer {
+    id: u64,
+    address: Address,
+    // A type of another crate: change the version when its serde form changes.
+    #[wire_schema(version = "1")]
+    colour: palette::Rgb,
+}
+```
+
+`#[derive(Cacheable)]` implements `WireSchema` too, so one cached type can be a field
+of another. The derive refuses the serde attributes listed above, on tuple fields and
+enum variants as well, and also `untagged` and `other`.
+
+A field needs `#[wire_schema(version = "...")]` in three cases, and does not compile
+in a stored type without it:
+
+- its type has no `WireSchema` because it belongs to another crate;
+- it has `serde(with)`, or `serialize_with` together with `deserialize_with`: code
+  decides what is stored;
+- the type contains itself with other type arguments, such as a `Tree<u8>` inside
+  `Tree<A>`. With its own arguments it needs none.
+
+Two types that contain each other need a version on one of the fields in the circle.
+This also applies to types with `#[derive(Cacheable)]` that are never stored and have
+no serde impls. Without the version they fail to compile:
+
+```text
+error[E0275]: overflow evaluating the requirement `Vec<File>: WireSchema`
+```
+
+```rust
+#[derive(Clone, Cacheable)]
+struct Folder {
+    id: u64,
+    files: Vec<File>,
+}
+
+#[derive(Clone, Cacheable)]
+struct File {
+    id: u64,
+    #[wire_schema(version = "1")]
+    folder: Option<Box<Folder>>,
+}
+```
+
+A version is an error where it would be ignored: on a type or an enum variant, on a
+field that is not stored, and on the fields of a type with `into` and `from`. In the
+last case put it on a field of the converted type.
+
+The version is a promise by you. Sassi does not look behind it, except that the type
+parameters of a generic type of yours still count.
+
+When many fields use the same type of another crate, wrap it once and write the
+wrapper's schema by hand. The wrapper can also name the types it holds, so that their
+changes are seen:
+
+```rust
+use sassi::wire::{WireSchema, schema};
+
+#[derive(Serialize, Deserialize)]
+#[serde(transparent)]
+struct Addresses(smallvec::SmallVec<[Address; 2]>);
+
+impl WireSchema for Addresses {
+    // Change the number when `smallvec` stores its items differently.
+    const SCHEMA: u64 = schema("smallvec::SmallVec 1", &[<Address as WireSchema>::SCHEMA]);
+}
+```
 
 A type whose `Deserialize` calls `deserialize_any` can be written, but every
 read of it fails. A `JSahibON` value may have up to 128 nested arrays and
@@ -112,18 +187,45 @@ objects; a deeper one cannot be written or read.
 
 `WireForm::SCHEMA` is a fingerprint of the stored fields. An entry written with
 another fingerprint, or with none, is rejected with
-`WireFormatError::SchemaMismatch`. The derive computes it from the names, the order
-and the declared types of the fields, and from the conversions named in `into`,
-`from`, `try_from`, `with`, `serialize_with` and `deserialize_with`.
+`WireFormatError::SchemaMismatch`. The derive composes it at compile time from the
+names and the order of the fields and the schema of each field's type. Array
+lengths, generic parameters, enum variants, nested fields and the types behind an
+alias are therefore part of it. The spelling of a type is not: `Option<T>` and
+`std::option::Option<T>` are the same.
 
-- Every process that shares entries must declare the type alike: `Option<T>` and
-  `std::option::Option<T>` give different fingerprints. Spacing and the trailing
-  commas that `cargo fmt` adds do not count.
-- The derive cannot see a change inside a field's type, a type alias or a
-  conversion, or of the value of a constant used in a field's type, such as an
-  array length in `[u8; LEN]`. Give the cached type a new `type_name` then.
-- A hand-written `WireForm` has no fingerprint unless you set `SCHEMA`. Without one,
-  give the type a new `type_name` when its fields change.
+Some changes cannot be seen. Change the version of the field, or give the cached
+type a new `type_name`, when
+
+- code named in `with`, or behind `into`, `from` or `try_from`, changes and its name
+  does not;
+- a type behind a version, or a hand-written `WireSchema`, stores something else. This
+  includes a type of your own inside a type of another crate, such as `Address` in
+  `SmallVec<[Address; 2]>`;
+- a type is replaced by another one with the same name and the same fields, in another
+  module for example. Sassi compares the name without its path;
+- a hand-written serde impl of a type with a derived `WireSchema` changes;
+- a new version of a dependency serializes its types differently;
+- the same bytes get another meaning, for example metres instead of feet in an `f64`.
+  A wrapper type with another name is seen: `Feet(f64)` to `Metres(f64)`;
+- two databases or deployments share a backend and a namespace. Give each its own
+  `PunnuConfig::namespace`.
+
+The fingerprint has 64 bits. It finds mistakes and is no protection against someone
+who writes to your backend.
+
+A hand-written `WireForm` has no fingerprint unless you set `SCHEMA`. Without one,
+give the type a new `type_name` when its fields change. To have it checked, derive
+`WireSchema` for the type:
+
+```rust
+impl sassi::wire::WireForm for User {
+    const SCHEMA: Option<u64> = Some(<Self as sassi::wire::WireSchema>::SCHEMA);
+}
+```
+
+Sassi also cannot tell when a hand-written serde impl, a `with` module or an `into` and
+`from` pair does not return the value it was given. If a hand-written `Serialize`
+leaves out a named field with `skip_field`, writing the entry fails.
 
 Rejected JSON-like fields should be projected to portable cache fields. Use
 `JSahibON` when the cache needs raw JSON and local JSON predicates, a typed
@@ -249,8 +351,8 @@ script effects replication.
 
 ```toml
 [dependencies]
-sassi = "0.1.0-beta.7"
-sassi-cache-redis = "0.1.0-beta.7"
+sassi = "0.1.0-beta.8"
+sassi-cache-redis = "0.1.0-beta.8"
 ```
 
 ## Shared L2 Upgrade From Beta.1
@@ -272,7 +374,7 @@ decode beta.1 JSON values.
 
 When the fingerprint of a type changes, entries already stored are rejected and
 never decoded. This includes every entry of a derived type written before
-0.1.0-beta.7, which has none. With `BackendFailureMode::L1Only` or
+0.1.0-beta.8, which computes the fingerprint differently. With `BackendFailureMode::L1Only` or
 `Retry` the read is logged and counts as a miss, and the next write replaces the
 entry. With `BackendFailureMode::Error`, `get_async` returns the error until the
 entry is replaced, so clear the backend or change `PunnuConfig::namespace` when
@@ -465,7 +567,7 @@ For `wasm32-unknown-unknown`, enable `runtime-wasm`:
 
 ```toml
 sassi = {
-    version = "0.1.0-beta.7",
+    version = "0.1.0-beta.8",
     default-features = false,
     features = ["serde", "runtime-wasm"],
 }

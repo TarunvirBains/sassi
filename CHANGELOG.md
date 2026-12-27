@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.1.0-beta.8]
+
+### Added
+
+- `sassi::wire::WireSchema`, with a derive for structs and enums: the schema of a
+  field's type. `#[wire_schema(version = "...")]` on a field states one by hand.
+- `sassi::wire::schema`, for a hand-written `WireSchema`.
+- `sassi_codegen::generate_wire_schema_impl` and `generate_json_schema_impl`.
+
+### Changed
+
+- **Breaking:** the type of every field of a stored type needs `WireSchema`. The
+  standard library's types, Sassi's own, and those of `time` and `chrono` (with
+  the watermark features) have it. Add `#[derive(sassi::wire::WireSchema)]` to your
+  own field types, and `#[wire_schema(version = "1")]` to a field whose type is
+  from another crate. Use in L1 needs neither, with one exception, below.
+- **Breaking:** two types with `#[derive(Cacheable)]` that contain each other no
+  longer compile, also when they stay in L1 and have no serde impls. The error is
+  "overflow evaluating the requirement `...: WireSchema`". Add
+  `#[wire_schema(version = "1")]` to one of the two fields.
+- **Breaking:** a field with `serde(with)`, or with `serialize_with` and
+  `deserialize_with`, needs `#[wire_schema(version = "1")]` in a stored type.
+- **Breaking:** entries of derived types written by an earlier version are rejected.
+  Clear the backend or change the namespace if you use
+  `BackendFailureMode::Error`.
+- Attributes that lose or shift a value are now refused at compile time in the
+  types of fields too, and in tuple fields and enum variants, where they went
+  unnoticed.
+- The fingerprint no longer depends on how a type is spelled.
+
+### Fixed
+
+- A stored entry is rejected when the type of a field changes while its spelling
+  stays: a nested type with other fields, an array whose length constant changed, or
+  an alias for another type. Before, it could be read as other values (#55).
+
 ## [0.1.0-beta.7]
 
 ### Added
