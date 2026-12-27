@@ -15,11 +15,17 @@
   standard library's types, Sassi's own, and those of `time` and `chrono` (with
   the watermark features) have it. Add `#[derive(sassi::wire::WireSchema)]` to your
   own field types, and `#[wire_schema(version = "1")]` to a field whose type is
-  from another crate. Use in L1 needs neither, with one exception, below.
+  from another crate. Use in L1 needs neither, with two exceptions, below.
 - **Breaking:** two types with `#[derive(Cacheable)]` that contain each other no
   longer compile, also when they stay in L1 and have no serde impls. The error is
   "overflow evaluating the requirement `...: WireSchema`". Add
   `#[wire_schema(version = "1")]` to one of the two fields.
+- **Breaking:** a struct or enum that names itself as an argument of a type with a
+  trait bound (`parent: Id<User>` in `User`, with `struct Id<T: Entity>`), or in a
+  field type such as `<User as Entity>::K`, no longer compiles with
+  `#[derive(Cacheable)]`, also when it is never stored. The error is "the trait
+  bound `sassi::wire::Itself<...>: Entity` is not satisfied". Add
+  `#[wire_schema(version = "1")]` to that field.
 - **Breaking:** a field with `serde(with)`, or with `serialize_with` and
   `deserialize_with`, needs `#[wire_schema(version = "1")]` in a stored type.
 - **Breaking:** entries of derived types written by an earlier version are rejected.

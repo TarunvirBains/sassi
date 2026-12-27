@@ -88,6 +88,38 @@ use std::sync::{Arc, Mutex, RwLock, atomic};
 /// itself with other type arguments, and on one of the fields when two types
 /// contain each other. The compiler reports the second case as "overflow
 /// evaluating the requirement `...: WireSchema`".
+///
+/// A version on a field is also needed when its type names the struct or enum it
+/// belongs to (by its name or as `Self`) as an argument of a type with a trait
+/// bound, such as `parent: Id<User>` in `User` with `struct Id<T: Entity>`, or in
+/// a projection such as `<User as Entity>::K`. The derive puts a stand-in where
+/// the type names itself, and the stand-in implements none of your traits. This
+/// applies to types that are never stored too. The compiler reports it as "the
+/// trait bound `sassi::wire::Itself<...>: Entity` is not satisfied".
+///
+/// ```
+/// use sassi::Cacheable;
+///
+/// trait Entity {
+///     type K;
+/// }
+///
+/// struct Id<T: Entity>(T::K);
+///
+/// #[derive(Cacheable)]
+/// struct User {
+///     id: u64,
+///     #[wire_schema(version = "1")]
+///     parent: Option<Id<User>>,
+///     #[wire_schema(version = "1")]
+///     previous: Option<<User as Entity>::K>,
+/// }
+///
+/// impl Entity for User {
+///     type K = u64;
+/// }
+/// # fn main() {}
+/// ```
 #[diagnostic::on_unimplemented(
     message = "a change of how `{Self}` is stored would go unnoticed: it has no `WireSchema`",
     label = "needs `WireSchema`, or a version on the field",

@@ -125,7 +125,7 @@ struct Customer {
 of another. The derive refuses the serde attributes listed above, on tuple fields and
 enum variants as well, and also `untagged` and `other`.
 
-A field needs `#[wire_schema(version = "...")]` in three cases, and does not compile
+A field needs `#[wire_schema(version = "...")]` in the following cases, and does not compile
 in a stored type without it:
 
 - its type has no `WireSchema` because it belongs to another crate;
@@ -156,6 +156,46 @@ struct File {
     folder: Option<Box<Folder>>,
 }
 ```
+
+A field also needs a version when its type names the struct or enum it belongs to
+(by its name or as `Self`) in either of these ways:
+
+- as an argument of a type with a trait bound, such as `parent: Id<User>` in
+  `User`, with `struct Id<T: Entity>`;
+- in a projection, such as `<User as Entity>::K`.
+
+The derive puts a stand-in where the type names itself, and the stand-in implements
+none of your traits. This applies to types that are never stored too. Without the
+version they fail to compile:
+
+```text
+error[E0277]: the trait bound `sassi::wire::Itself<...>: Entity` is not satisfied
+```
+
+```rust
+trait Entity {
+    type K;
+}
+
+#[derive(Clone)]
+struct Id<T: Entity>(T::K);
+
+#[derive(Clone, Cacheable)]
+struct User {
+    id: u64,
+    #[wire_schema(version = "1")]
+    parent: Option<Id<User>>,
+    #[wire_schema(version = "1")]
+    previous: Option<<User as Entity>::K>,
+}
+
+impl Entity for User {
+    type K = u64;
+}
+```
+
+The version stands for the whole field type, so change it when `Id` or `K` stores
+something else.
 
 A version is an error where it would be ignored: on a type or an enum variant, on a
 field that is not stored, and on the fields of a type with `into` and `from`. In the

@@ -85,7 +85,38 @@ impl WireSchema for Wrapped {
     const SCHEMA: u64 = sassi::wire::schema("other_crate::Foreign 1", &[]);
 }
 
+// Where a type names itself as an argument of a type with a bound, or in a
+// projection, the derive's stand-in does not meet the bound: state a version.
+trait Entity {
+    type K;
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(crate = "sassi::__private::serde", transparent)]
+struct Id<T: Entity> {
+    key: i64,
+    #[serde(skip)]
+    of: std::marker::PhantomData<T>,
+}
+
+#[derive(Clone, Serialize, Deserialize, Cacheable)]
+#[serde(crate = "sassi::__private::serde")]
+struct Member {
+    id: i64,
+    #[wire_schema(version = "1")]
+    parent: Option<Id<Member>>,
+    #[wire_schema(version = "1")]
+    previous: Option<<Member as Entity>::K>,
+}
+
+impl Entity for Member {
+    type K = i64;
+}
+
 fn main() {
+    let _ = sassi::Punnu::<Member>::builder()
+        .backend(sassi::MemoryBackend::default())
+        .build();
     let _ = sassi::Punnu::<Row>::builder()
         .backend(sassi::MemoryBackend::default())
         .build();
